@@ -73559,8 +73559,8 @@ RunService.Heartbeat:Connect(function()
 				)
 				myHRP.CFrame = CFrame.new(orbitPos, targetHRP.Position)
 			elseif mode == "Air Flank" or mode == "Direct Overhead (Air)" or mode == "Direct Overhead" or mode == "Overhead" then
-				-- DIRECT OVERHEAD (DİREKT TEPESİNDEN):
-				-- Arkasındaki tepeden değil, X ve Z sıfır sapma ile doğrudan hedefin kafasının tam üstünden vurur!
+				-- DIRECT OVERHEAD (STRAIGHT FROM ABOVE):
+				-- Not from behind: hits exactly on top of the target's head with zero X and Z deviation!
 				local airHeight = (Legit and Legit.rageAirHeight) or 5.5
 				local airPos = Vector3.new(
 					targetHRP.Position.X,
@@ -73582,8 +73582,8 @@ RunService.Heartbeat:Connect(function()
 			myHRP.AssemblyLinearVelocity = Vector3.zero
 			myHRP.AssemblyAngularVelocity = Vector3.zero
 		else
-			-- HEDEF YOK YA DA HEDEF OLDU (KILL ALINDI):
-			-- "kill i aldiktan sonra havaya isinlayip orada sabitleme (uzaya / sky camp)"
+			-- NO TARGET OR TARGET DOWN (KILL SECURED):
+			-- "after securing the kill, teleport into the air and hold position there (to space / sky camp)"
 			if rageModeEnabled and myHRP and hum and hum.Health > 0 then
 				local skyY = 140
 				myHRP.CFrame = CFrame.new(myHRP.Position.X, skyY, myHRP.Position.Z)
@@ -81564,7 +81564,7 @@ local V25 = {
 local function NexusBootLibrary()
 	local env = (typeof(getgenv) == "function" and getgenv()) or _G
 	local src = env.APEX_SHARED and env.APEX_SHARED.NexusUI
-	-- FIX: 1.3 MB kutuphaneyi her launch'ta yeniden derlemeyi onle
+	-- FIX: stops recompiling the 1.3 MB library on every launch
 	if type(env.APEX_SHARED.NexusUI_LOADED) == "table" then
 		return env.APEX_SHARED.NexusUI_LOADED
 	end
@@ -86614,7 +86614,7 @@ local ESP = {
 	ByKind    = {},  -- [kind] = { [Instance] = entry }
 	Colors    = {},
 	Blacklist = setmetatable({}, { __mode = "k" }),
-	-- weak-keyed: adornee retry sayaçları (boş modelken düşen ESP'ler geri gelsin)
+	-- weak-keyed: adornee retry counters (bring back ESPs that drop on empty models)
 	AdrRetry = setmetatable({}, { __mode = "k" }),
 	Gui       = nil,
 	ArrowGui  = nil,
@@ -87627,6 +87627,7 @@ return function(ctx)
  local CROUCH_COLLIDER_Y=1.328
  local function status(text)
   if api.Status==text then return end;api.Status=text
+  print("[DOORS] GodMode: "..text)
   if ctx.OnStatus then pcall(ctx.OnStatus,text) end
  end
  local function part(char,name)
@@ -87762,15 +87763,36 @@ return function(ctx)
   if not sameValue(r.Joint.C1,wantedC1) then error('rig rejected LowerTorso.Root C1; spoof not confirmed') end
   edit(r,r.Humanoid,'HipHeight',.05)
   if not sameValue(r.Humanoid.HipHeight,.05) then error('rig rejected HipHeight; spoof not confirmed') end
-  -- Only drop the root once, and only on floors where the inspected reference does so.
-  if first and r.CanDrop then
-   local rootBefore=r.Root.CFrame
-   r.Root.CFrame=rootBefore*CFrame.new(0,-DROP,0)
-   if not closeFrame(r.Root.CFrame,rootBefore*CFrame.new(0,-DROP,0)) then
-    r.Root.CFrame=rootBefore
-    error('humanoid root position write was rejected')
+  -- Drop the root on the first write, then keep it down: if the game pulls
+  -- the character back up to the surface (position check / teleport), push
+  -- it down again so the half-underground state persists.
+  if r.CanDrop then
+   if first then
+    local rootBefore=r.Root.CFrame
+    r.Root.CFrame=rootBefore*CFrame.new(0,-DROP,0)
+    if not closeFrame(r.Root.CFrame,rootBefore*CFrame.new(0,-DROP,0)) then
+     r.Root.CFrame=rootBefore
+     error('humanoid root position write was rejected')
+    end
+    r.Drop={Root=r.Root,Before=rootBefore,Applied=r.Root.CFrame,SunkY=r.Root.Position.Y}
+    task.delay(1.5,function()
+     if r.Drop and r.Root and r.Root.Parent then
+      print(string.format("[DOORS] GodMode: rootY=%.2f sunkY=%.2f beforeY=%.2f",r.Root.Position.Y,r.Drop.SunkY or r.Root.Position.Y,r.Drop.Before.Position.Y))
+     end
+    end)
+   elseif r.Drop and r.Drop.Root.Parent then
+    local sunkY=r.Drop.SunkY or r.Drop.Applied.Position.Y
+    local raised=r.Root.Position.Y-sunkY
+    local flat=r.Root.Position-r.Drop.Before.Position
+    if raised>.5 and Vector3.new(flat.X,0,flat.Z).Magnitude<1.5 then
+     r.Root.CFrame=r.Root.CFrame*CFrame.new(0,-raised,0)
+     r.Drop.SunkY=r.Root.Position.Y
+     if not r.LastRaise or clock()-r.LastRaise>2 then
+      r.LastRaise=clock()
+      print("[DOORS] GodMode: root pulled back up "..string.format("%.2f",raised).." studs - re-dropping")
+     end
+    end
    end
-   r.Drop={Root=r.Root,Before=rootBefore,Applied=r.Root.CFrame}
   end
   -- Keep the physical colliders fixed relative to the root each pre-physics step.
   local colTarget=r.Root.Position+Vector3.new(0,COLLIDER_Y,0)
@@ -87879,7 +87901,15 @@ end
    end
    t:SetValue(value)
   end,
-  Floor=function() return (Floor and tostring(Floor.Value)) or nil end,
+  Floor=function()
+   local f=Floor
+   if not f or not f.Parent then
+    local gd=ReplicatedStorage:FindFirstChild("GameData")
+    f=gd and gd:FindFirstChild("Floor") or nil
+    if f then Floor=f end
+   end
+   return (f and tostring(f.Value)) or nil
+  end,
   GetCrouchRemote=function()
    local modern=ReplicatedStorage:FindFirstChild("RemotesFolder")
    local r=(modern and modern:FindFirstChild("Crouch")) or (RemotesFolder and RemotesFolder:FindFirstChild("Crouch"))
@@ -88396,7 +88426,7 @@ end
 				-- The inner shell of a fake door is itself named "Door" and has NO
 				-- ancestor called "Door", so without this check it re-classified the
 				-- dupe as a normal numberless door and overwrote the red entry with
-				-- yellow ("dupeler de sarı").
+				-- yellow ("duplicates are yellow too").
 				if p.Name == "DoorFake" then isDupe = true end
 				if not roomName and tonumber(p.Name) then roomName = p.Name end
 				p = p.Parent
@@ -97899,7 +97929,7 @@ function Net.ResolveFastAttackRemotes()
 		return Net.RegAttack, Net.RegHit
 	end
 	pcall(function()
-		local mods = ReplicatedStorage:FindFirstChild("Modules")
+		local mods = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
 		local netFolder = mods and mods:FindFirstChild("Net")
 		if netFolder then
 			Net.RegAttack = netFolder:FindFirstChild("RE/RegisterAttack")
@@ -101744,11 +101774,11 @@ local function buildTabPlayerSettings()
 		Value = S.AntiAFK,
 		Callback = function(v) S.AntiAFK = v end,
 	})
-	-- FIX: RightShift ile panel kapanip/acilmiyordu.
+	-- FIX: the panel would not open/close with RightShift.
 	--  * `processed` bayragi yuzunden Chat/Textbox odaktayken tus tamamen
 	--    yutuluyordu -> artik yalnizca GERCEK yazma odagi varken atlaniyor.
 	--  * Iki dinleyici (kutuphane + modul) cakisip paneli aninda geri
-	--    aciyordu -> kutuphanenin kendi ToggleKey'i kapatiliyor.
+	--    it was opening -> the library's own ToggleKey gets disabled.
 	--  * Keybind widget'i degisince eski tus dinlenmeye devam ediyordu.
 	local currentToggleKey = Enum.KeyCode.RightShift
 
@@ -101776,7 +101806,7 @@ local function buildTabPlayerSettings()
 		end)
 	end
 
-	-- kutuphanenin kendi RightShift dinleyicisini devre disi birak (cift toggle olmasin)
+	-- disable the library's own RightShift listener (avoid double toggling)
 	pcall(function()
 		if Window and Window.SetToggleKey then
 			Window:SetToggleKey(nil)
@@ -101786,7 +101816,7 @@ local function buildTabPlayerSettings()
 	trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if S.Unloaded then return end
 		if input.KeyCode ~= currentToggleKey then return end
-		-- gameProcessed yalnizca gercek bir TextBox yaziyorsa onemli;
+		-- gameProcessed only matters when actually typing in a TextBox;
 		-- CoreScript'in tukettigi tuslar paneli kilitlememeli.
 		if isTypingInTextBox() then return end
 		togglePanel()
@@ -109023,7 +109053,7 @@ dragIcon.TextSize = 13
 dragIcon.TextXAlignment = Enum.TextXAlignment.Left
 dragIcon.Parent = dragBar
 
--- Küçültme / Büyütme Butonu (-)
+-- Minimize / Maximize Button (-)
 local minimizeBtn = Instance.new("TextButton")
 minimizeBtn.Size = UDim2.new(0, 30, 0, 30)
 minimizeBtn.Position = UDim2.new(1, -35, 0.5, -15)
@@ -109045,7 +109075,7 @@ espScroll.ScrollBarThickness = 3
 espScroll.CanvasSize = UDim2.new(0, 0, 0, 380)
 espScroll.Parent = bgBox
 
--- Küçültme Mantığı
+-- Minimize logic
 local isMinimized = false
 minimizeBtn.MouseButton1Click:Connect(function()
 	isMinimized = not isMinimized
@@ -109261,10 +109291,10 @@ espToggleBtn.MouseButton1Click:Connect(function()
 	refreshAllESP()
 end)
 
--- Oyuncu bağlandığında veya karakteri yeniden doğduğunda otomatik algılama eklendi
+-- automatic detection added when a player joins or their character respawns
 local function setupPlayer(plr)
 	plr.CharacterAdded:Connect(function(char)
-		task.wait(0.5) -- Modelin tam yüklenmesi için kısa bir bekleme
+		task.wait(0.5) -- short wait for the model to fully load
 		if espEnabled then
 			createESP(plr)
 		end
@@ -109283,7 +109313,7 @@ RunService.RenderStepped:Connect(function()
 	local count = 0
 
 	for plr, data in pairs(espObjects) do
-		-- Eğer oyuncunun karakteri silindiyse veya yenilendiyse ESP'yi güvenli bir şekilde tazele
+		-- safely refresh ESP if the player's character was removed or respawned
 		if not plr.Character or not data.hrp or not data.hrp.Parent or data.char ~= plr.Character then
 			removeESP(plr)
 			if espEnabled then
@@ -109316,7 +109346,7 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 	
-	-- Eğer aktif ESP açık ama listede eksik kalan oyuncular varsa onları da döngüye dahil et
+	-- also loop in players missing from the list while active ESP is on
 	if espEnabled and count < (#Players:GetPlayers() - 1) then
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= player and not espObjects[plr] and plr.Character then
@@ -109359,7 +109389,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local aimbotEnabled = false
 local aimbotFov     = 150
-local aimbotSmooth  = 50 -- Sert kilitlenme için optimize edildi
+local aimbotSmooth  = 50 -- optimized for hard lock-on
 local aimbotMaxDist = 150
 
 local fovGui = Instance.new("ScreenGui")
@@ -109419,7 +109449,7 @@ dragIcon.TextSize = 13
 dragIcon.TextXAlignment = Enum.TextXAlignment.Left
 dragIcon.Parent = dragBar
 
--- Küçültme / Büyütme Butonu (-)
+-- Minimize / Maximize Button (-)
 local minimizeBtn = Instance.new("TextButton")
 minimizeBtn.Size = UDim2.new(0, 30, 0, 30)
 minimizeBtn.Position = UDim2.new(1, -35, 0.5, -15)
@@ -109441,7 +109471,7 @@ aimScroll.ScrollBarThickness = 3
 aimScroll.CanvasSize = UDim2.new(0, 0, 0, 220)
 aimScroll.Parent = bgBox
 
--- Küçültme Mantığı
+-- Minimize logic
 local isMinimized = false
 minimizeBtn.MouseButton1Click:Connect(function()
 	isMinimized = not isMinimized
@@ -109580,7 +109610,7 @@ RunService.RenderStepped:Connect(function()
 
 	local current = UserInputService:GetMouseLocation()
 	local goal = Vector2.new(screenPos.X, screenPos.Y)
-	-- Değer küçültülerek ve çarpan eklenerek çok daha sert/hızlı kilitlenmesi sağlandı
+	-- value lowered and a multiplier added for a much harder/faster lock-on
 	local delta = (goal - current) / math.max(1, (aimbotSmooth / 10))
 	mousemoverel(delta.X, delta.Y)
 end)
@@ -114147,14 +114177,14 @@ function EnableESP()
     end
     for _,p in pairs(Players:GetPlayers()) do AE(p) end
     Players.PlayerAdded:Connect(function(p) wait(0.5) AE(p) end)
-    StarterGui:SetCore("SendNotification", {Title = "ESP", Text = "ESP açık", Duration = 2})
+    StarterGui:SetCore("SendNotification", {Title = "ESP", Text = "ESP on", Duration = 2})
 end
 
 function DisableESP()
     ESPEnabled = false
     for _,o in pairs(ESPObjects) do pcall(function() o:Destroy() end) end
     ESPObjects = {}
-    StarterGui:SetCore("SendNotification", {Title = "ESP", Text = "ESP kapalı", Duration = 2})
+    StarterGui:SetCore("SendNotification", {Title = "ESP", Text = "ESP off", Duration = 2})
 end
 
 -- Player Fly
@@ -117328,6 +117358,12 @@ return function(b)
   addToggle(engine,targets,"Team Check","TeamCheck")
   addToggle(engine,targets,"Wall Check","WallCheck")
   targets:AddButton{Label="Panic · X",OnClick=function() engine:Panic() end}
+  -- Nexus add-on: rapid fire for all weapons
+  local extras=grid:AddSection{Title="Nexus Extras",Side="left"}
+  local ex=(getgenv and getgenv()) or _G
+  local exT=ex.NexusKUExtras
+  if type(exT)~="table" then exT={rapid=true};ex.NexusKUExtras=exT end
+  extras:AddToggle{Label="Rapid Fire · All Weapons",Config={'Ragebot','RapidFire'},Default=exT.rapid,OnChanged=function(v) exT.rapid=v;print('[KU] rapid fire: '..(v and 'on' or 'off')) end}
  end
  function b.BuildSniperSilentUI(grid)
   local engine=assert(b.Targeting,"Targeting runtime unavailable")
@@ -117915,6 +117951,23 @@ do
             }, {
                 'Ragebot',
             }, true)
+            bc:AddDropdown{
+                Label = 'Mode',
+                Options = {'Mode V1', 'Mode V2'},
+                Config = {'Ragebot', 'Mode'},
+                Default = (function()
+                    local g = (getgenv and getgenv()) or _G
+                    local t = g.NexusKUExtras
+                    return (type(t) == 'table' and t.mode) or 'Mode V1'
+                end)(),
+                OnChanged = function(v)
+                    local g = (getgenv and getgenv()) or _G
+                    local t = g.NexusKUExtras
+                    if type(t) ~= 'table' then t = {}; g.NexusKUExtras = t end
+                    t.mode = v
+                    print('[KU] mode: ' .. tostring(v))
+                end,
+            }
 
             if not aY.IsArcadeServer then
                 bc:AddToggle{
@@ -117984,6 +118037,23 @@ do
             }, {
                 'Ragebot',
             }, true)
+            a1:AddDropdown{
+                Label = 'Mode',
+                Options = {'Mode V1', 'Mode V2'},
+                Config = {'Ragebot', 'Mode'},
+                Default = (function()
+                    local g = (getgenv and getgenv()) or _G
+                    local t = g.NexusKUExtras
+                    return (type(t) == 'table' and t.mode) or 'Mode V1'
+                end)(),
+                OnChanged = function(v)
+                    local g = (getgenv and getgenv()) or _G
+                    local t = g.NexusKUExtras
+                    if type(t) ~= 'table' then t = {}; g.NexusKUExtras = t end
+                    t.mode = v
+                    print('[KU] mode: ' .. tostring(v))
+                end,
+            }
             a1:AddToggle{
                 Label = 'Prioritize Hackers',
                 Config = {
@@ -199351,6 +199421,337 @@ if not startupOK then
     end
     startupEnv.__PA_NexusPremiumTeleportResume = nil
     error('[NexusPremium] ' .. startupState.stage .. ': ' .. startupState.error, 0)
+end
+
+-- ============================================ Nexus add-on: rage sounds + rapid fire (all weapons)
+do
+    local function extras()
+        local g = (getgenv and getgenv()) or _G
+        local t = g.NexusKUExtras
+        if type(t) ~= "table" then
+            t = { rapid = true }
+            g.NexusKUExtras = t
+        end
+        return t
+    end
+
+    local soundOn, soundOff
+    local function playRageSound(opening)
+        pcall(function()
+            if not soundOn then
+                local SS = game:GetService("SoundService")
+                soundOn = Instance.new("Sound")
+                soundOn.SoundId = "rbxassetid://6667923288"
+                soundOn.Volume = 0.8
+                soundOn.Parent = SS
+                soundOff = Instance.new("Sound")
+                soundOff.SoundId = "rbxassetid://8284260932"
+                soundOff.Volume = 0.8
+                soundOff.Parent = SS
+            end
+            local s = opening and soundOn or soundOff
+            s:Stop()
+            s:Play()
+            print("[KU] rage sound: " .. (opening and "open (6667923288)" or "close (8284260932)"))
+        end)
+    end
+
+    -- official live state reader first, manual fallback
+    local function rageActive()
+        local ok, res = pcall(function()
+            return C.c4():GetEnabledKeybindState{ 'Ragebot' }
+        end)
+        if ok and type(res) == "boolean" then return res end
+        local ok2, active = pcall(function()
+            local r = C.bG().Data.Ragebot
+            if type(r) ~= "table" or r.Enabled ~= true then return false end
+            local kb = r.Keybind
+            if type(kb) ~= "table" then return true end
+            if kb.Kind == "Always" then return true end
+            return kb.State == true
+        end)
+        return ok2 and active == true
+    end
+
+    -- rapid fire force: rapid toggle ON or (Mode V2 + rage active)
+    local function rapidForce()
+        local g = (getgenv and getgenv()) or _G
+        local t = g.NexusKUExtras
+        if type(t) ~= "table" then return false end
+        if t.rapid then return true end
+        return t.mode == "Mode V2" and rageActive()
+    end
+
+    -- rapid fire + no spread: all weapons (through the game's own path)
+    local function ensureRapidHook()
+        if not rapidForce() then return end
+        pcall(function()
+            local lp = game:GetService("Players").LocalPlayer
+            local ps = lp and lp:FindFirstChild("PlayerScripts")
+            local mods = ps and ps:FindFirstChild("Modules")
+            local types = mods and mods:FindFirstChild("ItemTypes")
+            local gun = types and types:FindFirstChild("Gun")
+            if not gun then return end
+            local ok, Gun = pcall(require, gun)
+            if not ok or type(Gun) ~= "table" or Gun.__kuRapid then return end
+            Gun.__kuRapid = true
+            local oldStart = Gun.StartShooting
+            if oldStart then
+                Gun.StartShooting = function(self, ...)
+                    local oldCd
+                    if rapidForce() and self.Info then
+                        oldCd = self.Info.ShootCooldown
+                        self.Info.ShootCooldown = 0
+                    end
+                    local r = { oldStart(self, ...) }
+                    if oldCd ~= nil then self.Info.ShootCooldown = oldCd end
+                    return table.unpack(r)
+                end
+            end
+        end)
+        pcall(function()
+            local mods = game:GetService("ReplicatedStorage"):FindFirstChild("Modules")
+            local gu = mods and mods:FindFirstChild("GameplayUtility")
+            if not gu then return end
+            local ok, GU = pcall(require, gu)
+            if not ok or type(GU) ~= "table" or type(GU.GetSpread) ~= "function" then return end
+            if GU.__kuSpread then return end
+            GU.__kuSpread = true
+            local oldSpread = GU.GetSpread
+            GU.GetSpread = function(...)
+                if rapidForce() then return CFrame.new() end
+                return oldSpread(...)
+            end
+        end)
+    end
+
+    -- direct poll of the engine's own state (no signal, just polling)
+    local lastActive = nil
+    task.spawn(function()
+        local nextRapid = 0
+        while task.wait(0.1) do
+            local active = rageActive()
+            if lastActive == nil then
+                lastActive = active -- first read = baseline, no sound
+            elseif active ~= lastActive then
+                lastActive = active
+                playRageSound(active)
+            end
+            if tick() >= nextRapid then
+                nextRapid = tick() + 2
+                ensureRapidHook()
+            end
+        end
+    end)
+
+    ensureRapidHook()
+end
+
+-- ============================================
+-- RAGE MODE V2 — separate embedded block (opens NO GUI)
+-- far space CFrame TP + void immunity, wild camera spin, Character Vortex
+-- ============================================
+do
+    local RS = game:GetService("RunService")
+    local LP = game:GetService("Players").LocalPlayer
+    local HIDE_T, SHOW_T = 0.2, 0.15   -- space/visible phase duration (crazy movement)
+
+    local function extrasT()
+        local g = (getgenv and getgenv()) or _G
+        local t = g.NexusKUExtras
+        if type(t) ~= "table" then t = {}; g.NexusKUExtras = t end
+        return t
+    end
+
+    -- official live state reader first, manual fallback (same as the block above)
+    local function rageOn()
+        local ok, res = pcall(function()
+            return C.c4():GetEnabledKeybindState{ 'Ragebot' }
+        end)
+        if ok and type(res) == "boolean" then return res end
+        local ok2, r = pcall(function()
+            local rr = C.bG().Data.Ragebot
+            if type(rr) ~= "table" or rr.Enabled ~= true then return false end
+            local kb = rr.Keybind
+            if type(kb) ~= "table" then return true end
+            if kb.Kind == "Always" then return true end
+            return kb.State == true
+        end)
+        return ok2 and r == true
+    end
+
+    local function active()
+        return extrasT().mode == "Mode V2" and rageOn()
+    end
+
+    -- match check: only lobby/spawn attributes block TP + camera spin
+    local SAFE = { "InSpawn", "InLobby", "IsSpectating", "InSafeZone", "InIntermission", "IsRespawning" }
+    local function inMatch()
+        for _, k in ipairs(SAFE) do
+            local v = LP:GetAttribute(k)
+            if v == true or v == 1 or v == "true" then return false end
+        end
+        local char = LP.Character
+        if not char then return false end
+        for _, k in ipairs(SAFE) do
+            local v = char:GetAttribute(k)
+            if v == true or v == 1 or v == "true" then return false end
+        end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hrp or not hum or hum.Health <= 0 then return false end
+        return true
+    end
+
+    local function full()
+        return active() and inMatch()
+    end
+
+    -- ---------- far space TP + void immunity ----------
+    local VOID_LIM, VOID_DEAD = 2147483646, 1147483646
+    local snap = { cf = nil, lv = nil, av = nil }
+    local phase, nextFlip = "hide", 0
+
+    local function farVec()
+        local function sk(lo, hi, dlo, dhi)
+            local v = math.random(lo, hi)
+            while v >= dlo and v <= dhi do v = math.random(lo, hi) end
+            return v
+        end
+        local L, D = VOID_LIM, VOID_DEAD
+        return Vector3.new(sk(-L, L, -D, D), sk(-L, L, -D, D), sk(-L, L, -D, D))
+    end
+
+    local function clearSnap()
+        snap.cf, snap.lv, snap.av = nil, nil, nil
+    end
+
+    local function doSnap(hrp)
+        snap.cf = hrp.CFrame
+        snap.lv = hrp.AssemblyLinearVelocity
+        snap.av = hrp.AssemblyAngularVelocity
+        pcall(function()
+            local p = farVec()
+            local v = farVec()
+            hrp.CFrame = CFrame.new(p) * CFrame.Angles(math.pi, math.pi, math.pi)
+            hrp.AssemblyLinearVelocity = v
+            hrp.AssemblyAngularVelocity = v
+        end)
+    end
+
+    -- void protection: restore old CFrame at the very start of every frame (no death)
+    pcall(function() RS:UnbindFromRenderStep("KUV2Restore") end)
+    pcall(function()
+        RS:BindToRenderStep("KUV2Restore", Enum.RenderPriority.First.Value, function()
+            if not snap.cf then return end
+            local char = LP.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if not hrp then return end
+            pcall(function()
+                hrp.CFrame = snap.cf
+                hrp.AssemblyLinearVelocity = snap.lv
+                hrp.AssemblyAngularVelocity = snap.av
+            end)
+        end)
+    end)
+
+    -- ---------- screen spins like crazy (720 deg/s + wobble) ----------
+    pcall(function() RS:UnbindFromRenderStep("KUV2Cam") end)
+    pcall(function()
+        RS:BindToRenderStep("KUV2Cam", Enum.RenderPriority.Camera.Value + 50, function()
+            if not full() then return end
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            local t = tick()
+            pcall(function()
+                local yaw = math.rad((t * 720) % 360)
+                local pitch = math.rad(math.sin(t * 7) * 55)
+                local roll = math.rad(math.cos(t * 5) * 30)
+                cam.CFrame = CFrame.new(cam.CFrame.Position) * CFrame.Angles(pitch, yaw, roll)
+            end)
+        end)
+    end)
+
+    -- ---------- Character Vortex emote (script's own catalog C.dj — no GUI) ----------
+    local lastEmote = 0
+    local function playVortex()
+        pcall(function()
+            local id = C.dj().IdByName["Character Vortex"]
+            if not id then return end
+            local char = LP.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local animator = hum and hum:FindFirstChildOfClass("Animator")
+            if not animator then return end
+            local anim = Instance.new("Animation")
+            anim.AnimationId = "rbxassetid://" .. tostring(id)
+            local track = animator:LoadAnimation(anim)
+            track.Priority = Enum.AnimationPriority.Action4
+            track:Play()
+            lastEmote = tick()
+            task.delay(2, function() pcall(function() anim:Destroy() end) end)
+        end)
+    end
+
+    pcall(function()
+        LP.CharacterAdded:Connect(function()
+            task.wait(0.6)
+            if full() then playVortex() end
+        end)
+    end)
+
+    -- ---------- main V2 loop: space phases + emote replay + status prints ----------
+    local lastFull, lastWait = false, false
+    RS.Heartbeat:Connect(function()
+        local on = full()
+        local char = LP.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+        if on ~= lastFull then
+            lastFull = on
+            print("[KU] V2 " .. (on and "ACTIVE" or "off"))
+        end
+
+        if extrasT().mode == "Mode V2" and not on and not lastWait then
+            lastWait = true
+            print("[KU] V2 waiting: rage=" .. tostring(rageOn()) .. " inMatch=" .. tostring(inMatch()))
+        elseif on then
+            lastWait = false
+        end
+
+        if not on or not hrp then
+            if snap.cf and hrp then
+                pcall(function()
+                    hrp.CFrame = snap.cf
+                    hrp.AssemblyLinearVelocity = snap.lv
+                    hrp.AssemblyAngularVelocity = snap.av
+                end)
+            end
+            clearSnap()
+            phase, nextFlip = "hide", 0
+            return
+        end
+
+        local now = tick()
+        if now >= nextFlip then
+            if phase == "hide" then
+                phase, nextFlip = "show", now + SHOW_T
+            else
+                phase, nextFlip = "hide", now + HIDE_T
+            end
+        end
+
+        if phase == "hide" then
+            doSnap(hrp)
+        elseif snap.cf then
+            clearSnap()
+        end
+
+        if now - lastEmote > 4 then
+            playVortex()
+        end
+    end)
+
+    print("[KU] Rage Mode V2 embedded - pick Mode: Mode V2 in the rage menu")
 end
 
 startupState.status, startupState.stage = 'ready', 'ready'
