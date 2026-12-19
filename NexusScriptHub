@@ -1,3 +1,5 @@
+-- Apex Nova: automatic workspace installation and launcher
+local source = [============[
 -- Apex Nova 1.16 · DOORS 5.7 / MM2 3.2 / Nexus Blade 2.2 / original Egor / single NDS card
 --!nocheck
 --!nolint
@@ -61137,7 +61139,8 @@ local Library = {
     Notifications = {},
 
     ToggleKeybind = Enum.KeyCode.RightControl,
-    TweenInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+    -- NEXUS v20: 0.1 -> 0.14
+    TweenInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
     NotifyTweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 
     Toggled = false,
@@ -61160,10 +61163,10 @@ local Library = {
     UnloadSignals = {},
 
     -- v5.17 · keep the panel wide: it may grow to the sides, never shrink
-    OriginalMinSize = Vector2.new(720, 460),
-    MinSize = Vector2.new(720, 460),
+    OriginalMinSize = Vector2.new(840, 540), -- NEXUS v20
+    MinSize = Vector2.new(840, 540), -- NEXUS v20
     DPIScale = 1,
-    CornerRadius = 8,
+    CornerRadius = 10, -- NEXUS v20
 
     IsLightTheme = false,
     -- v3.5 · premium theme: deep space + neon purple / cyan (same family as Apex Engine)
@@ -61181,7 +61184,7 @@ local Library = {
         WhiteColor = Color3.new(1, 1, 1),
     },
 
-    UITransparency = 0.12, -- global transparency for main panels
+    UITransparency = 0.06, -- NEXUS v20: paneller dolu
 
     Registry = {},
     Scales = {},
@@ -61257,14 +61260,14 @@ local Templates = {
         Title = "No Title",
         Footer = "No Footer",
         Position = UDim2.fromOffset(6, 6),
-        Size = UDim2.fromOffset(760, 540),
-        IconSize = UDim2.fromOffset(30, 30),
+        Size = UDim2.fromOffset(880, 620), -- NEXUS v20
+        IconSize = UDim2.fromOffset(34, 34), -- NEXUS v20: buyuk sekme ikonu
         AutoShow = true,
         Center = true,
         Resizable = true,
         SearchbarSize = UDim2.fromScale(1, 1),
-        GlobalSearch = false,
-        CornerRadius = 4,
+        GlobalSearch = true, -- NEXUS v20: ust arama
+        CornerRadius = 10, -- NEXUS v20
         NotifySide = "Right",
         ShowCustomCursor = false,
         Font = Enum.Font.Nunito,
@@ -61272,15 +61275,15 @@ local Templates = {
         MobileButtonsSide = "Left",
         UnlockMouseWhileOpen = false,
 
-        EnableSidebarResize = false,
+        EnableSidebarResize = true, -- NEXUS v20: rail elle genisletilebilir
         EnableCompacting = true,
         DisableCompactingSnap = false,
         SidebarCompacted = false,
-        MinContainerWidth = 256,
+        MinContainerWidth = 280, -- NEXUS v20
 
         --// Snapping \\--
-        MinSidebarWidth = 130,
-        SidebarCompactWidth = 48,
+        MinSidebarWidth = 152, -- NEXUS v20: ferah sekme raili
+        SidebarCompactWidth = 58, -- NEXUS v20
         SidebarCollapseThreshold = 0.5,
 
         --// Dragging \\--
@@ -68095,12 +68098,12 @@ function Library:CreateWindow(WindowInfo)
                 Parent = Info.Side == 1 and TabLeft or TabRight,
             })
             New("UIListLayout", {
-                Padding = UDim.new(0, 4),
+                Padding = UDim.new(0, 10),
                 Parent = BoxHolder,
             })
             New("UIPadding", {
-                PaddingBottom = UDim.new(0, 2),
-                PaddingTop = UDim.new(0, 2),
+                PaddingBottom = UDim.new(0, 4),
+                PaddingTop = UDim.new(0, 4),
                 Parent = BoxHolder,
             })
 
@@ -68117,14 +68120,13 @@ function Library:CreateWindow(WindowInfo)
                     Parent = BoxHolder,
                 })
                 New("UICorner", {
-                    CornerRadius = UDim.new(0, 6),
+                    CornerRadius = UDim.new(0, 10),
                     Parent = GroupboxHolder,
                 })
                 Library:AddOutline(GroupboxHolder)
 
-                -- Very subtle separator under header
                 Library:MakeLine(GroupboxHolder, {
-                    Position = UDim2.fromOffset(0, 22),
+                    Position = UDim2.fromOffset(0, 26),
                     Size = UDim2.new(1, 0, 0, 1),
                 })
 
@@ -68145,35 +68147,35 @@ function Library:CreateWindow(WindowInfo)
                 GroupboxLabel = New("TextLabel", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(BoxIcon and 28 or 0, 0),
-                    Size = UDim2.new(1, 0, 0, 22),
+                    Size = UDim2.new(1, 0, 0, 26),
                     Text = Info.Name,
-                    TextSize = 12,
-                    TextTransparency = 0.35,
+                    TextSize = 13,
+                    TextTransparency = 0.3,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     Parent = GroupboxHolder,
                 })
                 New("UIPadding", {
-                    PaddingLeft = UDim.new(0, 10),
-                    PaddingRight = UDim.new(0, 10),
+                    PaddingLeft = UDim.new(0, 12),
+                    PaddingRight = UDim.new(0, 12),
                     Parent = GroupboxLabel,
                 })
 
                 GroupboxContainer = New("Frame", {
                     BackgroundTransparency = 1,
-                    Position = UDim2.fromOffset(0, 23),
-                    Size = UDim2.new(1, 0, 1, -23),
+                    Position = UDim2.fromOffset(0, 27),
+                    Size = UDim2.new(1, 0, 1, -27),
                     Parent = GroupboxHolder,
                 })
 
                 GroupboxList = New("UIListLayout", {
-                    Padding = UDim.new(0, 4),
+                    Padding = UDim.new(0, 6),
                     Parent = GroupboxContainer,
                 })
                 New("UIPadding", {
-                    PaddingBottom = UDim.new(0, 5),
-                    PaddingLeft = UDim.new(0, 8),
-                    PaddingRight = UDim.new(0, 8),
-                    PaddingTop = UDim.new(0, 5),
+                    PaddingBottom = UDim.new(0, 8),
+                    PaddingLeft = UDim.new(0, 10),
+                    PaddingRight = UDim.new(0, 10),
+                    PaddingTop = UDim.new(0, 8),
                     Parent = GroupboxContainer,
                 })
             end
@@ -68189,7 +68191,7 @@ function Library:CreateWindow(WindowInfo)
             }
 
             function Groupbox:Resize()
-                GroupboxHolder.Size = UDim2.new(1, 0, 0, (GroupboxList.AbsoluteContentSize.Y / Library.DPIScale) + 33)
+                GroupboxHolder.Size = UDim2.new(1, 0, 0, (GroupboxList.AbsoluteContentSize.Y / Library.DPIScale) + 37)
             end
 
             setmetatable(Groupbox, BaseGroupbox)
@@ -68216,12 +68218,12 @@ function Library:CreateWindow(WindowInfo)
                 Parent = Info.Side == 1 and TabLeft or TabRight,
             })
             New("UIListLayout", {
-                Padding = UDim.new(0, 4),
+                Padding = UDim.new(0, 10),
                 Parent = BoxHolder,
             })
             New("UIPadding", {
-                PaddingBottom = UDim.new(0, 2),
-                PaddingTop = UDim.new(0, 2),
+                PaddingBottom = UDim.new(0, 4),
+                PaddingTop = UDim.new(0, 4),
                 Parent = BoxHolder,
             })
 
@@ -71928,7 +71930,7 @@ local rageLockRange = 3000            -- max lock distance (studs)
 -- v3.4 · fire as fast as the client physically can:
 --   BURST clicks per frame, every frame, no rate limiter at all.
 --   10 clicks x 60 fps = ~600 clicks per second. Raise Burst for even more.
-local RAGE_BURST = 10                 -- clicks per frame
+local RAGE_BURST = 2                 -- clicks per frame
 local RAGE_TOOL_ACTIVATE = true       -- also call tool:Activate() directly
 local rageLockTarget = nil            -- sticky target
 local ragePrediction = true           -- lead the head slightly while it moves
@@ -72341,12 +72343,12 @@ task.spawn(function()
 					end
 					task.wait(0.03)
 				else
-					local shots = math.clamp(tonumber(RAGE_BURST) or 10, 1, 12)
+					local shots = math.clamp(tonumber(RAGE_BURST) or 2, 1, 12)
 					for _ = 1, shots do
 						rageClick(liveTarget)
 					end
 					rageToolActivate()
-					task.wait()
+					task.wait(0.04) -- cap the busy burst loop
 				end
 			else
 				task.wait(0.025)
@@ -72569,7 +72571,7 @@ local RAGE_SETTINGS = {
 	SilentLead = 0.12,
 	HitboxSilent = true,
 	HeadLock = true,
-	Burst = 12,
+	Burst = 2,
 	LockRange = 3500,
 	AutoShoot = true,
 	TriggerBot = true,
@@ -72584,13 +72586,13 @@ local RAGE_SETTINGS = {
 	SpeedPower = 16,
 	LoopGoto = true,
 	SkyCamp = false,
-	ScreenShake = true,
+	ScreenShake = false,
 	SpinBot = false,
 	Bend = false,
 	Fling = false,
-	HeadShake = true,
+	HeadShake = false,
 	CreepyAvatar = false,
-	Dance = "Spider-Man Hanging", -- v13: Spider-Man Hanging active during rage!
+	Dance = "", -- lightweight preset: no forced dance
 	PlatformSpoof = false,
 }
 
@@ -73100,14 +73102,16 @@ function toggleRageMode(state)
 				end
 			end)
 		end
-		for _, name in ipairs({
-			"SilentAim", "AutoShoot", "TriggerBot", "AimbotFov", "Prediction",
-			"HitboxExtender", "SpinBot", "LoopGoto", "SkyCamp",
-			"HeavyImpact", "ScreenShake", "SpeedBoost",
-			"HeadLock"
-		}) do
-			forceToggle(name, on)
-		end
+		local configured = {
+			SilentAim=RAGE_SETTINGS.SilentAim, AutoShoot=RAGE_SETTINGS.AutoShoot,
+			TriggerBot=RAGE_SETTINGS.TriggerBot, AimbotFov=RAGE_SETTINGS.Aimbot,
+			Prediction=RAGE_SETTINGS.Prediction, HitboxExtender=RAGE_SETTINGS.Hitbox,
+			SpinBot=RAGE_SETTINGS.SpinBot, LoopGoto=RAGE_SETTINGS.LoopGoto,
+			SkyCamp=RAGE_SETTINGS.SkyCamp, HeavyImpact=false,
+			ScreenShake=RAGE_SETTINGS.ScreenShake, SpeedBoost=RAGE_SETTINGS.SpeedBoost,
+			HeadLock=RAGE_SETTINGS.HeadLock,
+		}
+		for name, value in pairs(configured) do forceToggle(name, on and value == true) end
 		forceToggle("RageMode", on)
 		-- v5.15 · the dodge brain (behind-the-enemy blink + juke) runs only
 		-- while Rage Bot is on: start it here, stop it when rage goes off
@@ -74724,10 +74728,10 @@ end)
 -- ══════════════════════════════════════════════════════════════════════
 -- GALAXY AURA & RAINBOW ORBITING CROWN ENGINE (3x Orbiting Texts & Always Rainbow Arms)
 -- ══════════════════════════════════════════════════════════════════════
-Legit.galaxyAuraEnabled = true
-Legit.orbitTextEnabled = true
-Legit.galaxyStarsEnabled = true
-Legit.rainbowArmsEnabled = true
+Legit.galaxyAuraEnabled = false
+Legit.orbitTextEnabled = false
+Legit.galaxyStarsEnabled = false
+Legit.rainbowArmsEnabled = false
 Legit.orbitSpeed = 3.2
 Legit.orbitRadius = 3.8
 Legit.orbitHeight = 2.0
@@ -75236,13 +75240,13 @@ Legit.rageBoxL:AddToggle("RageThirdPerson", {
 Legit.rageBoxL:AddSlider("RageThirdDist", { Text = "Camera Distance", Default = 9.0, Min = 4.0, Max = 25.0, Rounding = 1, Callback = function(v) Legit.rageThirdDist = v end })
 Legit.rageBoxL:AddToggle("ViolentHeadShake", {
 	Text = "Violent Head & Screen Shake",
-	Default = true,
+	Default = false,
 	Callback = function(v)
 		screenShakeEnabled = v
 		if NexusRageHeadShake then NexusRageHeadShake(v) end
 	end
 })
-Legit.rageBoxL:AddSlider("GodRageBurst", { Text = "Burst Shots / Frame", Default = 12, Min = 1, Max = 12, Rounding = 0, Callback = function(v) local amount=math.clamp(tonumber(v) or 12,1,12);rageBurstCount=amount;RAGE_BURST=amount;RAGE_SETTINGS.Burst=amount end })
+Legit.rageBoxL:AddSlider("GodRageBurst", { Text = "Burst Shots / Frame", Default = 2, Min = 1, Max = 12, Rounding = 0, Callback = function(v) local amount=math.clamp(tonumber(v) or 12,1,12);rageBurstCount=amount;RAGE_BURST=amount;RAGE_SETTINGS.Burst=amount end })
 Legit.rageBoxL:AddButton({ Text = "Instant Safe TP-Kill (Key: G)", Func = function() triggerSafeTpKill() end })
 Legit.rageBoxL:AddToggle("AntiKatana", { Text = "Anti-Katana Deflect Guard", Default = true, Callback = function(v) rageAntiKatana = v end })
 Legit.rageBoxL:AddToggle("AntiRecoil", { Text = "Camera Anti-Recoil", Default = true, Callback = function(v) rageAntiRecoil = v end })
@@ -77652,964 +77656,8 @@ local ak = aq:AddTab("⚙ Weapon Changer")
 		end)
 	end
 
-	-- kill + hit sound --------------------------------------------------------
-	-- v6.4 GUARANTEED 6-CHANNEL RIVALS KILL & HIT SOUND ENGINE (0 require, 0 hook!)
-	--   Ch 1: Humanoid HealthChanged (>0 -> <=0) / Died / StateChanged(Dead) + 20Hz Poll
-	--   Ch 2: RIVALS DamageNumber BillboardGui (instant Hit Sound + Lethal Kill check!)
-	--   Ch 3: RIVALS CharacterRemoving / HRP removal in-match (for instant ragdoll-despawn kills!)
-	--   Ch 4: Passive ReplicatedStorage.Remotes OnClientEvent listener (0 require, 0 hook!)
-	--   Ch 5: PlayerGui Elimination / Killfeed Text Watcher (strict anti-self-death & anti-equip filter)
-	--   Ch 6: Independent leaderstats / CustomLeaderstats / Attribute Kill Counter (+1..+2)
-	--   FIXES:
-	--     * Fixed TeamID == 0 / NexusTeam false-teammate bug that was skipping ALL enemies!
-	--     * Default Pack.OnlyMyKills = false so ANY enemy death in RIVALS rings Kill Sound!
-	--     * ZERO weapon-equip false triggers (no "finish"/"dead" Sound scanner, no finisher asset trigger!)
-	local watched = {}          -- humanoid -> { plr, last, dead, lastHurt, self, lastOurs }
-	local ourHitTargets = {}    -- [Player] = tick()
-	local lastEnemyHp = {}      -- [Player] = { hp, prev, at }
-	local charSpawnedAt = {}    -- [Player] = tick() (prevents fresh spawn/lobby flicker false kills)
-	local lastKill, lastHit = -1, -1
-	local lastKillByPlayer = {} -- [Player] = tick() dedup
-
-	Pack.MyKillRange = tonumber(Pack.MyKillRange) or 2500
-	Pack.AttackWindow = tonumber(Pack.AttackWindow) or 2.5
-
-	Pack.Debug = {
-		humanoids = 0, drops = 0, kills = 0, hits = 0,
-		lastHitAt = -1, lastKillAt = -1, lastDamageAt = -1,
-		lastSource = "none", teammatesSkipped = 0, deathsIgnored = 0,
-	}
-
-	-- Fixed team check: NEVER treats everyone as teammates when TeamID is 0/nil/shared!
-	local function isMate(plr)
-		if not plr or plr == k then return false end
-		local myTid = k:GetAttribute("TeamID")
-		local thTid = plr:GetAttribute("TeamID")
-		if myTid ~= nil and thTid ~= nil and myTid ~= 0 and myTid ~= "" and myTid ~= "None" then
-			if myTid == thTid then
-				-- Verify there is actually another player with a DIFFERENT TeamID (otherwise shared lobby/FFA ID!)
-				local hasDiff = false
-				for _, other in ipairs(Players:GetPlayers()) do
-					if other ~= k then
-						local ot = other:GetAttribute("TeamID")
-						if ot ~= nil and ot ~= myTid then
-							hasDiff = true
-							break
-						end
-					end
-				end
-				if hasDiff then return true end
-			else
-				return false
-			end
-		end
-		-- Only consult external NexusTeam if user actually turned Team Check ON!
-		if teamCheckEnabled then
-			local ok, res = pcall(function()
-				local fn = getgenv().isTeammate
-				return type(fn) == "function" and fn(plr) or false
-			end)
-			if ok and res == true then return true end
-		end
-		return false
-	end
-
-	local function inLobbyNow()
-		-- In match subplaces (non-lobby), we are ALWAYS in a live match!
-		if game.PlaceId ~= 17625359962 and (game.GameId == 6035872082 or Apex and Apex.GameId == 6035872082) then
-			return false
-		end
-		local ch = k and k.Character
-		if not ch then return true end
-		if ch:FindFirstChildOfClass("ForceField") then return true end
-		local vm = workspace:FindFirstChild("ViewModels")
-		local fp = vm and vm:FindFirstChild("FirstPerson")
-		local hasTool = ch:FindFirstChildOfClass("Tool") ~= nil
-		local hasVM = fp and (#fp:GetChildren() > 0)
-		if vm and not hasVM and not hasTool then
-			return true
-		end
-		return false
-	end
-
-	function Pack.RecordOurHit(plr)
-		if not plr or plr == k or isMate(plr) then return end
-		local now = tick()
-		ourHitTargets[plr] = now
-		local ch = plr.Character
-		local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-		if hum and watched[hum] then
-			watched[hum].lastOurs = now
-		end
-	end
-
-	function Pack.AttackFresh(win)
-		local now = tick()
-		if Pack.Holding then
-			Pack.LastFire = now
-			return true
-		end
-		win = tonumber(win) or Pack.AttackWindow or 2.5
-		if now - (Pack.LastFire or -999) <= win then return true end
-		if now - (Pack.LastMelee or -999) <= win + 0.5 then return true end
-		if now - (Pack.LastSwing or -999) <= win + 0.5 then return true end
-		return false
-	end
-
-	function Pack.DistanceTo(plr)
-		local myChar = k and k.Character
-		local theirChar = plr and plr.Character
-		if not (myChar and theirChar) then return nil end
-		local a = myChar:FindFirstChild("HumanoidRootPart") or myChar.PrimaryPart
-		local b = theirChar:FindFirstChild("HumanoidRootPart") or theirChar.PrimaryPart
-		if not (a and b) then return nil end
-		local ok, d = pcall(function() return (a.Position - b.Position).Magnitude end)
-		if ok then return d end
-		return nil
-	end
-
-	local function aimingNearPlayer(plr)
-		local cam = workspace.CurrentCamera
-		local ch = plr and plr.Character
-		local hrp = ch and (ch:FindFirstChild("HitboxHead") or ch:FindFirstChild("Head") or ch:FindFirstChild("HumanoidRootPart"))
-		if not (cam and hrp) then return false end
-		local dir = hrp.Position - cam.CFrame.Position
-		if dir.Magnitude < 2 then return true end
-		return cam.CFrame.LookVector:Dot(dir.Unit) >= 0.70
-	end
-
-	local function nearestEnemyToPoint(worldPos, maxRadius)
-		if not worldPos then return nil end
-		local best, bestD = nil, maxRadius or 20
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= k and not isMate(plr) and plr.Character then
-				local hrp = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head")
-				if hrp then
-					local d = (hrp.Position - worldPos).Magnitude
-					if d < bestD then
-						bestD = d
-						best = plr
-					end
-				end
-			end
-		end
-		return best
-	end
-
-	function Pack.IsMine(st, now, win)
-		if not st or not st.plr or st.plr == k then return false end
-		if isMate(st.plr) then return false end
-		-- When OnlyMyKills is OFF (default), EVERY valid enemy death rings the kill sound!
-		if not Pack.OnlyMyKills then
-			return true
-		end
-		now = now or tick()
-		local hitAt = math.max(st.lastOurs or -999, ourHitTargets[st.plr] or -999)
-		if (now - hitAt) <= 6.5 then return true end
-		if Pack.AttackFresh(win or 2.8) then
-			local d = Pack.DistanceTo(st.plr)
-			local range = tonumber(Pack.MyKillRange) or 2500
-			if d and range > 0 and d > range then return false end
-			if (d and d <= 40) or aimingNearPlayer(st.plr) then return true end
-		end
-		local dodgeTbl = getgenv and getgenv().NexusDodge
-		if type(dodgeTbl) == "table" and dodgeTbl.Active and dodgeTbl.TargetPlayer == st.plr then
-			return true
-		end
-		return false
-	end
-
-	local function fireKill(src, victimPlr, forceManual)
-		if not (Pack.KillOn and Pack.KillName) then return end
-		local now = tick()
-		if not forceManual then
-			if victimPlr then
-				if victimPlr == k or isMate(victimPlr) then return end
-				-- Attribution check: we must have damaged this enemy recently!
-				local hitAt = math.max(ourHitTargets[victimPlr] or -999, (watched[victimPlr] and watched[victimPlr].lastOurs) or -999)
-				if Pack.OnlyMyKills and (now - hitAt > 3.0) and not Pack.AttackFresh(2.0) then
-					return
-				end
-				if now - (lastKillByPlayer[victimPlr] or -999) < 1.0 then return end
-				lastKillByPlayer[victimPlr] = now
-			else
-				if Pack.OnlyMyKills and not Pack.AttackFresh(2.0) then return end
-			end
-			if now - lastKill < 0.38 then return end
-		end
-		lastKill = now
-		Pack.Debug.kills = Pack.Debug.kills + 1
-		Pack.Debug.lastKillAt = now
-		Pack.Debug.lastSource = tostring(src or "kill")
-		Pack.PlaySound(Pack.KillName, Pack.Volume, 6, "kill")
-	end
-
-	local function fireHit(src, force, plr)
-		if not (Pack.HitOn and Pack.HitName) then return end
-		local now = tick()
-		if Pack.HitOnlyMine and not force then
-			if plr then
-				if plr == k or isMate(plr) then return end
-				local hitAt = ourHitTargets[plr] or -999
-				local fresh = (now - hitAt <= 1.2) or Pack.AttackFresh(1.0)
-				if not fresh then return end
-			else
-				if not Pack.AttackFresh(1.0) then return end
-			end
-		end
-		if now - lastHit < (Pack.HitRate or 0.04) then return end
-		lastHit = now
-		Pack.Debug.hits = Pack.Debug.hits + 1
-		Pack.Debug.lastHitAt = now
-		Pack.Debug.lastSource = tostring(src or "hit")
-		Pack.PlaySound(Pack.HitName, Pack.HitVol, 3, "hit")
-	end
-
-	function Pack.ForceHit() fireHit("manual", true) end
-	function Pack.ForceKill() fireKill("manual", nil, true) end
-
-	local function applyHealth(st, hp, src)
-		hp = tonumber(hp)
-		if not hp then return end
-		if st.self or st.plr == k then
-			st.last = hp
-			if hp > 0 then st.dead = false end
-			return
-		end
-		if isMate(st.plr) then
-			st.last = hp
-			if hp > 0 then st.dead = false end
-			Pack.Debug.teammatesSkipped = Pack.Debug.teammatesSkipped + 1
-			return
-		end
-		local prev = st.last
-		st.last = hp
-		local now = tick()
-		if st.plr then
-			lastEnemyHp[st.plr] = { hp = hp, prev = prev, at = now }
-		end
-		if hp > prev then
-			if hp > 0 then st.dead = false end
-			return
-		end
-		if hp >= prev then return end
-
-		Pack.Debug.drops = Pack.Debug.drops + 1
-		Pack.Debug.lastDamageAt = now
-		if Pack.AttackFresh(2.5) or (ourHitTargets[st.plr] and now - ourHitTargets[st.plr] <= 3.0) then
-			st.lastOurs = now
-			ourHitTargets[st.plr] = now
-		end
-
-		-- CHANNEL 1: Real death (HP crossed >0 -> <=0)
-		if hp <= 0 then
-			if st.dead then return end
-			st.dead = true
-			if prev > 0 and Pack.IsMine(st, now, 2.8) then
-				fireKill(src, st.plr, false)
-			else
-				Pack.Debug.deathsIgnored = (Pack.Debug.deathsIgnored or 0) + 1
-			end
-			return
-		end
-
-		if st.dead then return end
-		st.lastHurt = now
-		fireHit(src, false, st.plr)
-	end
-
-	local function watchHumanoid(hum, plr)
-		if not hum then return end
-		local st = watched[hum]
-		if st then
-			if plr then st.plr = plr end
-			return st
-		end
-		local hp = tonumber(hum.Health) or 100
-		local isSelf = (plr == k)
-		if not isSelf and k and k.Character then
-			local myHum = k.Character:FindFirstChildOfClass("Humanoid")
-			isSelf = (myHum ~= nil and myHum == hum)
-		end
-		st = { plr = plr, last = hp, dead = (hp <= 0), lastHurt = -999, self = isSelf, lastOurs = -999 }
-		watched[hum] = st
-		if plr and not isSelf then
-			lastEnemyHp[plr] = { hp = hp, prev = hp, at = tick() }
-		end
-		Pack.Debug.humanoids = Pack.Debug.humanoids + 1
-
-		pcall(function()
-			table.insert(Pack.Conns, hum.HealthChanged:Connect(function(v)
-				applyHealth(st, v, "HealthChanged")
-			end))
-		end)
-		pcall(function()
-			table.insert(Pack.Conns, hum.Died:Connect(function()
-				local wasAlive = (not st.dead) and ((st.last or 0) > 0)
-				st.last = 0
-				if st.dead then return end
-				st.dead = true
-				if st.self or st.plr == k or isMate(st.plr) then return end
-				if (wasAlive or (not Pack.OnlyMyKills)) and Pack.IsMine(st, tick(), 2.8) then
-					fireKill("Died", st.plr, false)
-				else
-					Pack.Debug.deathsIgnored = (Pack.Debug.deathsIgnored or 0) + 1
-				end
-			end))
-		end)
-		pcall(function()
-			table.insert(Pack.Conns, hum.StateChanged:Connect(function(_, newState)
-				if newState == Enum.HumanoidStateType.Dead then
-					if st.dead or st.self or st.plr == k or isMate(st.plr) then return end
-					st.dead = true
-					st.last = 0
-					if Pack.IsMine(st, tick(), 2.8) then
-						fireKill("DeadState", st.plr, false)
-					end
-				end
-			end))
-		end)
-		return st
-	end
-
-	local function pollCharacter(char, plr)
-		if not char or plr == k then return end
-		local hum = nil
-		pcall(function() hum = char:FindFirstChildOfClass("Humanoid") end)
-		if hum then
-			local st = watchHumanoid(hum, plr)
-			if st then applyHealth(st, hum.Health, "poll") end
-		end
-	end
-
-	function Pack.WatchAll()
-		local list = {}
-		pcall(function() list = Players:GetPlayers() end)
-		local count = 0
-		for _, plr in ipairs(list) do
-			if plr ~= k then
-				count = count + 1
-				pollCharacter(plr.Character, plr)
-			end
-		end
-		Pack.Debug.players = count
-		return count
-	end
-
-	local function watchPlayer(plr)
-		if plr == k then return end
-		local function bind(char)
-			if not char then return end
-			charSpawnedAt[plr] = tick()
-			pollCharacter(char, plr)
-			for i = 1, 3 do
-				task.delay(0.15 * i, function()
-					if __nexusRivalsUnloaded then return end
-					pcall(function() pollCharacter(plr.Character or char, plr) end)
-				end)
-			end
-			pcall(function()
-				table.insert(Pack.Conns, char.ChildAdded:Connect(function(c)
-					if c:IsA("Humanoid") then
-						local st = watchHumanoid(c, plr)
-						if st then applyHealth(st, c.Health, "ChildAdded") end
-					end
-				end))
-			end)
-		end
-		if plr.Character then bind(plr.Character) end
-		pcall(function()
-			table.insert(Pack.Conns, plr.CharacterAdded:Connect(function(char)
-				task.wait(0.1)
-				bind(char or plr.Character)
-			end))
-		end)
-		-- CHANNEL 3: RIVALS CharacterRemoving (catches instant ragdoll/despawn deaths where Health doesn't replicate 0!)
-		pcall(function()
-			table.insert(Pack.Conns, plr.CharacterRemoving:Connect(function(char)
-				if plr == k or isMate(plr) then return end
-				if inLobbyNow() then return end
-				local now = tick()
-				local aliveDur = now - (charSpawnedAt[plr] or now)
-				if aliveDur < 1.5 then return end -- ignore initial spawn swap
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local hp = hum and tonumber(hum.Health) or (lastEnemyHp[plr] and lastEnemyHp[plr].hp) or 100
-				local recentlyHit = (now - (ourHitTargets[plr] or -999)) <= 4.0
-				if hp <= 0 or recentlyHit or ((not Pack.OnlyMyKills) and hp < 99) then
-					fireKill("char-despawn", plr, false)
-				end
-			end))
-		end)
-	end
-
-	Pack.WatchAll()
-	for _, plr in ipairs(Players:GetPlayers()) do watchPlayer(plr) end
-	pcall(function()
-		table.insert(Pack.Conns, Players.PlayerAdded:Connect(function(pr)
-			watchPlayer(pr)
-			task.wait(0.4)
-			Pack.WatchAll()
-		end))
-	end)
-
-	-- 20Hz live Health/Death poller so fast one-shots never slip between frames!
-	task.spawn(function()
-		while not __nexusRivalsUnloaded do
-			task.wait(0.05)
-			pcall(Pack.WatchAll)
-		end
-	end)
-
-	function Pack.KillHook(on, name)
-		Pack.KillOn = on == true
-		if name then Pack.KillName = name end
-		Pack.WatchAll()
-		return Pack.KillOn
-	end
-
-	function Pack.HitHook(on, name)
-		Pack.HitOn = on == true
-		if name then Pack.HitName = name end
-		Pack.WatchAll()
-		return Pack.HitOn
-	end
-
-	function Pack.Status()
-		local d = Pack.Debug
-		local now = tick()
-		local line1 = string.format(
-			"players %d · humanoids %d · drops %d · hits %d · kills %d",
-			d.players or 0, d.humanoids, d.drops, d.hits, d.kills
-		)
-		local line2 = string.format(
-			"last hit %s · last kill %s · src: %s",
-			d.lastHitAt > 0 and string.format("%.1fs ago", now - d.lastHitAt) or "never",
-			d.lastKillAt > 0 and string.format("%.1fs ago", now - d.lastKillAt) or "never",
-			tostring(d.lastSource or "none")
-		)
-		local line3 = string.format(
-			"kill %s · hit %s · audio: %s · ignored %d",
-			Pack.KillOn and "ON" or "OFF", Pack.HitOn and "ON" or "OFF",
-			Pack.SoundReport(),
-			d.deathsIgnored or 0
-		)
-		return line1 .. "\n" .. line2 .. "\n" .. line3
-	end
-
-	-- v6.4 · 6-CHANNEL RIVALS HIT & ELIMINATION DETECTOR (0 require, 0 hook!)
-	local Detect = {
-		gui = {},
-		known = {},
-		hitGui = 0, hitDamage = 0, killUi = 0, statKills = 0, remoteKills = 0,
-		scans = 0, lastScan = 0,
-	}
-
-	local function low(x)
-		return string.lower(tostring(x or ""))
-	end
-
-	-- CHANNEL 2: RIVALS DamageNumber BillboardGui (proven 2026 method -> instant Hit Sound + Lethal Kill!)
-	pcall(function()
-		table.insert(Pack.Conns, workspace.DescendantAdded:Connect(function(obj)
-			if not Pack.AutoDetect then return end
-			if not obj:IsA("BillboardGui") then return end
-			if obj.Name == "FortniteDamageNumber" then return end
-			task.defer(function()
-				if not obj or not obj.Parent then return end
-				local lbl = obj:FindFirstChildWhichIsA("TextLabel", true)
-				if not lbl then return end
-				local rawTxt = tostring(lbl.Text or ""):gsub("[^%d%.]", "")
-				local dmg = tonumber(rawTxt)
-				if not (dmg and dmg > 0 and dmg < 5000) then return end
-
-				local adornee = obj.Adornee or obj.Parent
-				local victim = nil
-				local worldPos = nil
-				if adornee then
-					if adornee:IsA("BasePart") then
-						worldPos = adornee.Position
-					elseif adornee:IsA("Attachment") then
-						worldPos = adornee.WorldPosition
-					elseif adornee:IsA("Model") then
-						pcall(function() worldPos = adornee:GetPivot().Position end)
-					end
-					local char = adornee:FindFirstAncestorOfClass("Model")
-					if char then victim = Players:GetPlayerFromCharacter(char) end
-				end
-				if (not victim) and worldPos then
-					victim = nearestEnemyToPoint(worldPos, 20)
-				end
-				if victim == k or (victim and isMate(victim)) then return end
-				if (not victim) and worldPos and k.Character then
-					local myHrp = k.Character:FindFirstChild("HumanoidRootPart")
-					if myHrp and (myHrp.Position - worldPos).Magnitude < 5.5 then return end
-				end
-
-				local prevHp = victim and lastEnemyHp[victim] and lastEnemyHp[victim].hp or nil
-				local nowDmg = tick()
-				local isMine = Pack.AttackFresh(0.6) or (victim and ourHitTargets[victim] and (nowDmg - ourHitTargets[victim] <= 0.6)) or (victim and aimingNearPlayer(victim))
-				if not isMine then return end
-				if victim then Pack.RecordOurHit(victim) end
-				Detect.hitDamage = Detect.hitDamage + 1
-				fireHit("rivals dmg", false, victim)
-
-				-- Check if this damage number finished the enemy!
-				if victim then
-					local lethal = (prevHp ~= nil and prevHp > 0 and dmg >= (prevHp - 0.5))
-					task.delay(0.05, function()
-						if __nexusRivalsUnloaded then return end
-						local ch = victim.Character
-						local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-						local isDeadNow = (not ch) or (not ch.Parent) or (not hum) or (tonumber(hum.Health) or 0) <= 0
-						if not isDeadNow and hum then
-							pcall(function()
-								if hum:GetState() == Enum.HumanoidStateType.Dead then isDeadNow = true end
-							end)
-						end
-						if isDeadNow or lethal then
-							if hum and watched[hum] then watched[hum].dead = true end
-							fireKill("rivals lethal dmg", victim, false)
-						end
-					end)
-				end
-			end)
-		end))
-	end)
-
-	-- CHANNEL 4: Passive ReplicatedStorage.Remotes OnClientEvent Listener (0 require, 0 hook, Nexus 100% safe!)
-	-- Watches RIVALS replication remotes for elimination/death packets without modifying any module or metatable.
-	pcall(function()
-		local rs = game:GetService("ReplicatedStorage")
-		local remotesFolder = rs:FindFirstChild("Remotes")
-		if remotesFolder then
-			local function tryBindRemote(rem)
-				if not (rem and rem:IsA("RemoteEvent")) then return end
-				local rn = low(rem.Name)
-				-- Only bind explicit kill / elimination / death replication events (NEVER equip / sound / analytics!)
-				if rn:find("eliminat", 1, true) or rn:find("kill", 1, true) or rn:find("died", 1, true)
-					or rn:find("death", 1, true) or rn:find("ragdoll", 1, true) or rn:find("defeat", 1, true) then
-					if rn:find("sound", 1, true) or rn:find("skin", 1, true) or rn:find("equip", 1, true)
-						or rn:find("finish", 1, true) or rn:find("analytics", 1, true) then
-						return
-					end
-					table.insert(Pack.Conns, rem.OnClientEvent:Connect(function(...)
-						if __nexusRivalsUnloaded or inLobbyNow() then return end
-						local args = { ... }
-						-- Reject if WE are the victim (if LocalPlayer appears as victim, skip)
-						local victimPlr = nil
-						local killerIsMe = false
-						for idx, a in ipairs(args) do
-							if typeof(a) == "Instance" and a:IsA("Player") then
-								if a == k then
-									if idx == 1 and #args >= 2 then killerIsMe = true
-									else return end
-								else
-									victimPlr = a
-								end
-							elseif type(a) == "table" then
-								local v = a.Victim or a.victim or a.Dead or a.Target
-								local kl = a.Killer or a.killer or a.Attacker
-								if v == k or v == k.Name then return end
-								if kl == k or kl == k.Name then killerIsMe = true end
-								if typeof(v) == "Instance" and v:IsA("Player") then victimPlr = v end
-							end
-						end
-						if victimPlr and isMate(victimPlr) then return end
-						if (not Pack.OnlyMyKills) or killerIsMe or (victimPlr and (tick() - (ourHitTargets[victimPlr] or -999) <= 5.0)) or Pack.AttackFresh(3.0) then
-							Detect.remoteKills = (Detect.remoteKills or 0) + 1
-							fireKill("remote:" .. rem.Name, victimPlr, false)
-						end
-					end))
-				end
-			end
-			for _, desc in ipairs(remotesFolder:GetDescendants()) do
-				pcall(tryBindRemote, desc)
-			end
-			table.insert(Pack.Conns, remotesFolder.DescendantAdded:Connect(function(desc)
-				pcall(tryBindRemote, desc)
-			end))
-		end
-	end)
-
-	-- CHANNEL 5: PlayerGui Elimination / Killfeed Text Watcher
-	local function killTextIsMine(txt)
-		if type(txt) ~= "string" or #txt < 4 or #txt > 160 then return false end
-		local t = string.lower(txt)
-		if t:find("eliminated you", 1, true) or t:find("killed you", 1, true) or t:find("defeated you", 1, true)
-			or t:find("you died", 1, true) or t:find("you were", 1, true) or t:find("you got killed", 1, true)
-			or t:find("you got eliminated", 1, true) or t:find("defeat", 1, true) or t:find("equip", 1, true)
-			or t:find("finisher", 1, true) or t:find("skin", 1, true) or t:find("kill sound", 1, true)
-			or t:find("play on every", 1, true) or t:find("only my kills", 1, true) then
-			return false
-		end
-		if inLobbyNow() then return false end
-		if t:find("you eliminated", 1, true) or t:find("you killed", 1, true)
-			or t:find("eliminated!", 1, true) or t:find("elimination!", 1, true)
-			or t == "elimination" or t == "eliminated" or t:find("+1 elimination", 1, true) then
-			return true
-		end
-		local myName = low(k.Name)
-		local myDisplay = low(k.DisplayName)
-		for _, nm in ipairs({ myName, myDisplay }) do
-			if nm ~= "" and #nm >= 2 then
-				if t:find(nm .. " eliminated ", 1, true) or t:find(nm .. " killed ", 1, true)
-					or t:find(nm .. " knocked ", 1, true) or t:find(nm .. " finished ", 1, true) then
-					return true
-				end
-			end
-		end
-		-- Never trigger for other players kills
-		return false
-	end
-
-	local function watchKillText(obj)
-		if Detect.known[obj] then return end
-		Detect.known[obj] = true
-		task.defer(function()
-			if not obj or not obj.Parent then return end
-			local ok, txt = pcall(function() return obj.Text end)
-			if ok and killTextIsMine(txt) then
-				Detect.killUi = Detect.killUi + 1
-				fireKill("elim-spawn-ui", nil, false)
-			end
-		end)
-		pcall(function()
-			table.insert(Pack.Conns, obj:GetPropertyChangedSignal("Text"):Connect(function()
-				local ok, txt = pcall(function() return obj.Text end)
-				if ok and killTextIsMine(txt) then
-					Detect.killUi = Detect.killUi + 1
-					fireKill("elim-text-ui", nil, false)
-				end
-			end))
-		end)
-	end
-
-	local function watchHitmarkerGui(obj)
-		if Detect.gui[obj] then return end
-		local vis, tr = false, nil
-		pcall(function() vis = obj.Visible == true end)
-		pcall(function() tr = tonumber(obj.ImageTransparency) end)
-		Detect.gui[obj] = { vis = vis, tr = tr }
-	end
-
-	local function isOurs(obj)
-		local node = obj
-		for _ = 1, 10 do
-			if node == nil then return false end
-			local ok, name = pcall(function() return node.Name end)
-			if ok and type(name) == "string" then
-				local ln = string.lower(name)
-				if ln:find("nexus", 1, true) or ln:find("apex", 1, true) or ln:find("linoria", 1, true) then
-					return true
-				end
-			end
-			local ok2, parent = pcall(function() return node.Parent end)
-			if not ok2 then return false end
-			node = parent
-		end
-		return false
-	end
-
-	local function classifyHud(obj)
-		if obj == nil or Detect.known[obj] or isOurs(obj) then return end
-		local ok, name = pcall(function() return obj.Name end)
-		if not ok or not name then return end
-		local lowName = low(name)
-		if lowName:find("hitmarker", 1, true) or lowName:find("hit_marker", 1, true) or lowName:find("hitconfirm", 1, true) then
-			Detect.known[obj] = true
-			watchHitmarkerGui(obj)
-			return
-		end
-		local isText = false
-		pcall(function() isText = obj:IsA("TextLabel") end)
-		if isText then
-			watchKillText(obj)
-		end
-	end
-
-	-- CHANNEL 6: Strict Per-Stat Kill Counter
-	local watchedStats = {}
-	local statLast, statNames, watchedList = {}, {}, {}
-	local attrLast = {}
-
-	local function statNumber(value)
-		return tonumber(value)
-	end
-
-	local function isStrictKillStat(name)
-		local ln = low(name)
-		if ln == "" then return false end
-		if ln:find("score", 1, true) or ln:find("xp", 1, true) or ln:find("damage", 1, true)
-			or ln:find("dmg", 1, true) or ln:find("death", 1, true) or ln:find("assist", 1, true)
-			or ln:find("streak", 1, true) or ln:find("win", 1, true) or ln:find("level", 1, true)
-			or ln:find("sound", 1, true) or ln:find("skin", 1, true) or ln:find("finish", 1, true) then
-			return false
-		end
-		return ln == "kills" or ln == "kill" or ln == "eliminations" or ln == "elims" or ln == "elim" or ln == "frags" or ln == "ko" or ln == "kos"
-	end
-
-	local function checkStat(obj, name)
-		local ok, value = pcall(function() return obj.Value end)
-		if not ok then return end
-		local nowVal = statNumber(value)
-		if not nowVal then return end
-		local was = statLast[obj]
-		statLast[obj] = nowVal
-		if was ~= nil and nowVal > was and (nowVal - was) <= 2 then
-			if (not inLobbyNow()) or Pack.AttackFresh(6.0) then
-				Detect.statKills = (Detect.statKills or 0) + 1
-				fireKill("stat " .. tostring(name), nil, false)
-			end
-		end
-	end
-
-	local function watchStat(obj, name)
-		if watchedStats[obj] or not isStrictKillStat(name) then return end
-		watchedStats[obj] = true
-		statNames[obj] = name
-		table.insert(watchedList, obj)
-		statLast[obj] = statNumber(obj.Value)
-		pcall(function()
-			table.insert(Pack.Conns, obj:GetPropertyChangedSignal("Value"):Connect(function()
-				pcall(checkStat, obj, name)
-			end))
-		end)
-	end
-
-	local function pollStats()
-		for _, obj in ipairs(watchedList) do
-			pcall(checkStat, obj, statNames[obj])
-		end
-	end
-	Pack.PollStats = pollStats
-
-	local function scanMyStats()
-		pcall(function()
-			for _, child in ipairs(k:GetChildren()) do
-				if child:IsA("ValueBase") and isStrictKillStat(child.Name) then
-					watchStat(child, child.Name)
-				elseif child.Name == "leaderstats" or child.Name == "CustomLeaderstats" or child.Name == "Stats" then
-					for _, sub in ipairs(child:GetChildren()) do
-						if sub:IsA("ValueBase") then watchStat(sub, sub.Name) end
-					end
-				end
-			end
-		end)
-	end
-	scanMyStats()
-
-	pcall(function()
-		for kAttr, vAttr in pairs(k:GetAttributes()) do
-			if isStrictKillStat(kAttr) then attrLast[kAttr] = statNumber(vAttr) end
-		end
-		table.insert(Pack.Conns, k.AttributeChanged:Connect(function(attr)
-			if not isStrictKillStat(attr) then return end
-			local v = statNumber(k:GetAttribute(attr))
-			if not v then return end
-			local was = attrLast[attr]
-			attrLast[attr] = v
-			if was ~= nil and v > was and (v - was) <= 2 then
-				if (not inLobbyNow()) or Pack.AttackFresh(6.0) then
-					Detect.statKills = (Detect.statKills or 0) + 1
-					fireKill("attr " .. tostring(attr), nil, false)
-				end
-			end
-		end))
-	end)
-
-	function Pack.ScanNow(force)
-		if not Pack.AutoDetect and not force then return end
-		local now = tick()
-		if not force and now - Detect.lastScan < 5 then return end
-		Detect.lastScan = now
-		Detect.scans = Detect.scans + 1
-		pcall(scanMyStats)
-		local pg = k:FindFirstChild("PlayerGui")
-		if pg then
-			pcall(function()
-				local list = pg:GetDescendants()
-				local n = 0
-				for _, obj in ipairs(list) do
-					n = n + 1
-					if n > (force and 2800 or 1000) then break end
-					pcall(classifyHud, obj)
-				end
-			end)
-		end
-	end
-
-	local function pollGuiHits()
-		for obj, st in pairs(Detect.gui) do
-			if not obj or not obj.Parent then
-				Detect.gui[obj] = nil
-			else
-				local ok, vis, tr = pcall(function()
-					local v = obj.Visible == true
-					local t = nil
-					pcall(function() t = tonumber(obj.ImageTransparency) end)
-					return v, t
-				end)
-				if ok then
-					local shown = false
-					if vis == true and st.vis ~= true then shown = true end
-					if tr ~= nil and st.tr ~= nil and tr < 0.4 and st.tr >= 0.4 then shown = true end
-					if shown then
-						Detect.hitGui = Detect.hitGui + 1
-						fireHit("hitmarker", true)
-					end
-					st.vis = vis
-					if tr ~= nil then st.tr = tr end
-				end
-			end
-		end
-	end
-
-	local pg0 = k:FindFirstChild("PlayerGui")
-	if pg0 then
-		pcall(function()
-			table.insert(Pack.Conns, pg0.DescendantAdded:Connect(function(obj)
-				pcall(classifyHud, obj)
-			end))
-		end)
-	end
-	Pack.ScanNow(true)
-
-	task.spawn(function()
-		local count = 0
-		while not __nexusRivalsUnloaded do
-			task.wait(0.08)
-			count = count + 1
-			if Pack.Holding then Pack.LastFire = tick() end
-			pcall(pollGuiHits)
-			if count % 5 == 0 then pcall(Pack.PollStats) end
-			if count % 65 == 0 then pcall(Pack.ScanNow) end
-		end
-	end)
-
-	function Pack.DetectInfo()
-		local guiCount = 0
-		for _ in pairs(Detect.gui) do guiCount = guiCount + 1 end
-		return string.format(
-			"v6.4 6-ch: %d hm · %d dmg · %d ui · %d stat · %d rem · ign %d",
-			guiCount, Detect.hitDamage, Detect.killUi, Detect.statKills or 0, Detect.remoteKills or 0, Pack.Debug.deathsIgnored or 0
-		)
-	end
-
-	function Pack.Probe()
-		local text = Pack.DetectInfo() .. "\n" .. Pack.Status()
-		pcall(function() print("[Nexus probe]\n" .. text) end)
-		pcall(function() nexusNotify("probe written to the console (F9)") end)
-		return text
-	end
-
-	-- fire sound & continuous LMB/RMB input tracker --------------------------
-
-	local MELEE = {
-		knife = true, katana = true, sword = true, axe = true, scythe = true,
-		dagger = true, fists = true, maul = true, trowel = true, bat = true,
-		horn = true, shield = true, spear = true, hammer = true, club = true,
-		shuriken = true, chancla = true, karambit = true, balisong = true, machete = true,
-	}
-
-	local function looksMelee(tool)
-		local name = string.lower(tostring(tool and tool.Name or ""))
-		for key in pairs(MELEE) do
-			if string.find(name, key, 1, true) then return true end
-		end
-		return false
-	end
-
-	local function typing()
-		local ok, box = pcall(function() return UIS:GetFocusedTextBox() end)
-		return ok and box ~= nil
-	end
-
-	function Pack.Bang(tool)
-		Pack.Debug.shots = (Pack.Debug.shots or 0) + 1
-		if tool and looksMelee(tool) then
-			Pack.Debug.meleeSwings = (Pack.Debug.meleeSwings or 0) + 1
-			Pack.LastMelee = tick()
-			return
-		end
-		if typing() then return end
-		if tick() - (Pack.LastFire or -1) < 0.05 then return end
-		Pack.LastFire = tick()
-		if Pack.HitOnShot and Pack.HitOn then
-			pcall(function() fireHit("shot", true) end)
-		end
-		if not Pack.FireOn then return end
-		if Pack.FireName == "" then return end
-		Pack.PlaySound(Pack.FireName, Pack.FireVol, 3, "fire")
-	end
-
-	local function clearFireBinds()
-		for _, c in ipairs(Pack.FireConns) do pcall(function() c:Disconnect() end) end
-		Pack.FireConns = {}
-	end
-
-	local function bindTool(tool)
-		if not tool or not tool:IsA("Tool") then return end
-		table.insert(Pack.FireConns, tool.Activated:Connect(function()
-			Pack.Bang(tool)
-		end))
-	end
-
-	function Pack.BindFire()
-		clearFireBinds()
-		local function bindChar(char)
-			if not char then return end
-			for _, child in ipairs(char:GetChildren()) do
-				bindTool(child)
-			end
-			table.insert(Pack.FireConns, char.ChildAdded:Connect(bindTool))
-		end
-		if k.Character then bindChar(k.Character) end
-		table.insert(Pack.FireConns, k.CharacterAdded:Connect(bindChar))
-		task.spawn(function()
-			while not __nexusRivalsUnloaded do
-				task.wait(0.04)
-				if Pack.Holding then Pack.LastFire = tick() end
-				if Pack.FireOn and Pack.FireHold and Pack.Holding then
-					local char = k.Character
-					local tool = char and char:FindFirstChildOfClass("Tool")
-					if tool and tick() - (Pack.LastFire or -1) >= (Pack.FireRate or 0.12) then
-						Pack.Bang(tool)
-					end
-				end
-			end
-		end)
-	end
-
-	table.insert(Pack.FireConns, UIS.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			Pack.Holding = true
-			Pack.LastFire = tick()
-			local char = k.Character
-			local tool = char and char:FindFirstChildOfClass("Tool")
-			if tool then
-				Pack.Bang(tool)
-			else
-				Pack.Debug.shots = (Pack.Debug.shots or 0) + 1
-				if Pack.FireOn and Pack.FireName ~= "" and not typing() then
-					Pack.PlaySound(Pack.FireName, Pack.FireVol, 3, "fire")
-				end
-			end
-		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-			Pack.LastFire = tick()
-			Pack.LastMelee = tick()
-		end
-	end))
-	table.insert(Pack.FireConns, UIS.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			Pack.Holding = false
-		end
-	end))
-
-	Pack.BindFire()
-	Pack.KillHook(Pack.KillOn, Pack.KillName)
-
-	getgenv().NexusSkyPack = Pack
+	-- Sound detection removed for the lightweight edition.
+	function Pack.KillHook() end
 
 	------------------------------------------------------------------ warning
 
@@ -78721,7 +77769,7 @@ local ak = aq:AddTab("⚙ Weapon Changer")
 	for _, box in ipairs(BOXES) do table.insert(skyNames, box.n) end
 	for _, s in ipairs(SFX) do table.insert(sfxNames, s.n) end
 
-	local skyTab = aq:AddTab("◍ Sky & Sound")
+	local skyTab = aq:AddTab("◍ Skybox & Config")
 
 	local skyLeft = skyTab:AddLeftGroupbox("SKYBOX · " .. tostring(#BOXES) .. " PRESETS")
 	local skyDD = skyLeft:AddDropdown("NexusSkyPick", {
@@ -78746,234 +77794,6 @@ local ak = aq:AddTab("⚙ Weapon Changer")
 		pcall(function() nexusNotify("Skybox restored") end)
 		Pack.QueueSave()
 	end })
-
-	local killRight = skyTab:AddRightGroupbox("HIT / KILL SOUND · " .. tostring(#SFX) .. " SOUNDS")
-
-	-- HIT SOUND: fires on every piece of damage, not only on the kill
-	local hitDD = killRight:AddDropdown("NexusHitPick", {
-		Text = "Hit sound",
-		Values = sfxNames,
-		Default = "Hitmarker",
-		Callback = function(v)
-			Pack.HitName = v
-			if not Pack.Suppress then Pack.PlaySound(v, Pack.HitVol) end
-			Pack.QueueSave()
-		end,
-	})
-	local hitToggle = killRight:AddToggle("NexusHitOn", {
-		Text = "Play on every hit",
-		Default = true,
-		Callback = function(v)
-			Pack.HitHook(v, Pack.HitName)
-			Pack.QueueSave()
-		end,
-	})
-	local hitMineToggle = killRight:AddToggle("NexusHitMine", {
-		Text = "Only hits I deal",
-		Default = true,
-		Callback = function(v)
-			Pack.HitOnlyMine = v
-			Pack.QueueSave()
-		end,
-	})
-	killRight:AddSlider("NexusHitWindow", {
-		Text = "Hit window",
-		Default = 0.7,
-		Min = 0.1,
-		Max = 3,
-		Rounding = 2,
-		Callback = function(v)
-			Pack.HitWindow = v
-			Pack.QueueSave()
-		end,
-	})
-	killRight:AddSlider("NexusHitVol", {
-		Text = "Hit volume",
-		Default = 1,
-		Min = 0.1,
-		Max = 5,
-		Rounding = 1,
-		Callback = function(v)
-			Pack.HitVol = v
-			Pack.QueueSave()
-		end,
-	})
-	killRight:AddButton({ Text = "Test hit sound", Func = function()
-		Pack.PlaySound(Pack.HitName or "Hitmarker", Pack.HitVol)
-	end })
-
-	-- KILL SOUND
-	local killDD = killRight:AddDropdown("NexusSfxPick", {
-		Text = "Kill sound",
-		Values = sfxNames,
-		Default = "Oof",
-		Callback = function(v)
-			Pack.KillName = v
-			if not Pack.Suppress then Pack.PlaySound(v, Pack.Volume) end
-			Pack.QueueSave()
-		end,
-	})
-	local killToggle = killRight:AddToggle("NexusSfxKill", {
-		Text = "Play on every kill",
-		Default = true,
-		Callback = function(v)
-			Pack.KillHook(v, Pack.KillName)
-			Pack.QueueSave()
-		end,
-	})
-	local killMineToggle = killRight:AddToggle("NexusKillMine", {
-		Text = "Only my kills",
-		Default = true,
-		Callback = function(v)
-			Pack.OnlyMyKills = v
-			Pack.QueueSave()
-		end,
-	})
-	killRight:AddSlider("NexusSfxVol", {
-		Text = "Kill volume",
-		Default = 1.5,
-		Min = 0.1,
-		Max = 5,
-		Rounding = 1,
-		Callback = function(v)
-			Pack.Volume = v
-			Pack.QueueSave()
-		end,
-	})
-	killRight:AddButton({ Text = "Test kill sound", Func = function()
-		Pack.PlaySound(Pack.KillName or "Oof", Pack.Volume, 6, "kill")
-	end })
-	-- v5.26 · how close a body has to be before a death counts as your kill
-	killRight:AddSlider("NexusKillRange", {
-		Text = "My kill range (studs)",
-		Default = 2500,
-		Min = 50,
-		Max = 5000,
-		Rounding = 0,
-		Callback = function(v)
-			Pack.MyKillRange = v
-			Pack.QueueSave()
-		end,
-	})
-
-	-- v5.6 · live status: you can see the watcher working (or not)
-	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, 0, 0, 48)
-	statusLabel.BackgroundColor3 = Color3.fromRGB(14, 12, 22)
-	statusLabel.BorderSizePixel = 0
-	statusLabel.Text = "watcher: starting..."
-	statusLabel.TextColor3 = Color3.fromRGB(180, 170, 205)
-	statusLabel.TextSize = 10
-	statusLabel.Font = Enum.Font.GothamMedium
-	statusLabel.TextWrapped = true
-	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-	statusLabel.TextYAlignment = Enum.TextYAlignment.Center
-	pcall(function()
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0, 6)
-		c.Parent = statusLabel
-	end)
-	killRight:AddUIPassthrough("NexusSfxStatus", { Instance = statusLabel, Height = 48 })
-
-	local autoToggle = killRight:AddToggle("NexusAutoDetect", {
-		Text = "Auto detect (game hitmarker)",
-		Default = true,
-		Callback = function(v)
-			Pack.AutoDetect = v
-			if v then Pack.ScanNow(true) end
-			Pack.QueueSave()
-		end,
-	})
-	killRight:AddButton({ Text = "What did auto-detect find?", Func = function()
-		Pack.ScanNow(true)
-		pcall(function() nexusNotify(Pack.DetectInfo()) end)
-	end })
-	killRight:AddButton({ Text = "Force hit sound", Func = function() Pack.ForceHit() end })
-	killRight:AddButton({ Text = "Force kill sound", Func = function() Pack.ForceKill() end })
-	killRight:AddButton({ Text = "Rescan players", Func = function()
-		Pack.WatchAll()
-		pcall(function() nexusNotify(Pack.Status()) end)
-	end })
-
-	local frameCount = 0
-	pcall(function()
-		game:GetService("RunService").Heartbeat:Connect(function() frameCount = frameCount + 1 end)
-	end)
-
-	task.spawn(function()
-		local lastFrames, lastT = frameCount, tick()
-		while true do
-			task.wait(0.5)
-			local now = tick()
-			local fps = math.floor((frameCount - lastFrames) / math.max(0.001, now - lastT) + 0.5)
-			lastFrames, lastT = frameCount, now
-			Pack.Debug.fps = fps
-			pcall(function() statusLabel.Text = Pack.Status() end)
-		end
-	end)
-
-	local fireLeft = skyTab:AddLeftGroupbox("FIRE SOUND · when you shoot")
-	local fireDD = fireLeft:AddDropdown("NexusFirePick", {
-		Text = "Bullet sound",
-		Values = sfxNames,
-		Default = "AR2 Head",
-		Callback = function(v)
-			Pack.FireName = v
-			if not Pack.Suppress then Pack.PlaySound(v, Pack.FireVol) end
-			Pack.QueueSave()
-		end,
-	})
-	local fireToggle = fireLeft:AddToggle("NexusFireOn", {
-		Text = "Play when I shoot",
-		Default = false,
-		Callback = function(v)
-			Pack.FireOn = v
-			Pack.QueueSave()
-		end,
-	})
-	local fireHoldToggle = fireLeft:AddToggle("NexusFireHold", {
-		Text = "Repeat while holding (auto guns)",
-		Default = true,
-		Callback = function(v)
-			Pack.FireHold = v
-			Pack.QueueSave()
-		end,
-	})
-	fireLeft:AddSlider("NexusFireRate", {
-		Text = "Repeat delay",
-		Default = 0.12,
-		Min = 0.03,
-		Max = 1,
-		Rounding = 2,
-		Callback = function(v)
-			Pack.FireRate = v
-			Pack.QueueSave()
-		end,
-	})
-	fireLeft:AddSlider("NexusFireVol", {
-		Text = "Fire volume",
-		Default = 1,
-		Min = 0.1,
-		Max = 5,
-		Rounding = 1,
-		Callback = function(v)
-			Pack.FireVol = v
-			Pack.QueueSave()
-		end,
-	})
-		fireLeft:AddButton({ Text = "Check kill + hit sound", Func = function() Pack.CheckSounds() end })
-	fireLeft:AddButton({ Text = "Probe detection (F9)", Func = function() Pack.Probe() end })
-	fireLeft:AddButton({ Text = "Test bullet sound", Func = function()
-		Pack.PlaySound(Pack.FireName or "AR2 Head", Pack.FireVol)
-	end })
-	fireLeft:AddToggle("NexusHitOnShot", {
-		Text = "Hit sound on every shot (not only when you hit)",
-		Default = false,
-		Callback = function(v)
-			Pack.HitOnShot = v
-			Pack.QueueSave()
-		end,
-	})
 
 	-- v5.9 · named configs: type a name, save it, pick it from the list, load it
 	local CFG_DIR = CFG_FOLDER .. "/configs"
@@ -79174,16 +77994,6 @@ local ak = aq:AddTab("⚙ Weapon Changer")
 		-- "played" once at start-up and then looked dead
 		Pack.Suppress = true
 		pcall(function() if skyDD and Pack.SkyName then skyDD:SetValue(Pack.SkyName) end end)
-		pcall(function() if fireDD then fireDD:SetValue(Pack.FireName) end end)
-		pcall(function() if killDD then killDD:SetValue(Pack.KillName) end end)
-		pcall(function() if hitDD then hitDD:SetValue(Pack.HitName) end end)
-		pcall(function() if hitToggle then hitToggle:SetValue(Pack.HitOn) end end)
-		pcall(function() if hitMineToggle then hitMineToggle:SetValue(Pack.HitOnlyMine) end end)
-		pcall(function() if killToggle then killToggle:SetValue(Pack.KillOn) end end)
-		pcall(function() if killMineToggle then killMineToggle:SetValue(Pack.OnlyMyKills) end end)
-		pcall(function() if fireToggle then fireToggle:SetValue(Pack.FireOn) end end)
-		pcall(function() if fireHoldToggle then fireHoldToggle:SetValue(Pack.FireHold) end end)
-		pcall(function() if autoToggle then autoToggle:SetValue(Pack.AutoDetect) end end)
 		pcall(function() if warnToggle then warnToggle:SetValue(Pack.WarnSkin) end end)
 		Pack.Suppress = false
 	end
@@ -110197,7 +109007,7 @@ TweenService:Create(combatTab.Text, TweenInfo.new(0), { TextColor3 = Theme.Text 
 TweenService:Create(combatTab.Indicator, TweenInfo.new(0), { Size = UDim2.new(0,3,0,20) }):Play()
 
 -- PANIC (X only)
-local PANIC_KEY = Enum.KeyCode.X
+local PANIC_KEY = Enum.KeyCode.P -- NEXUS v25
 
 local function panic()
     if toggleRefs.Aimbot      then toggleRefs.Aimbot.Update(false) end
@@ -112973,7 +111783,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if input.KeyCode == Enum.KeyCode.F then
         if flying then disableFly() else enableFly() end
     end
-    if input.KeyCode == Enum.KeyCode.X then
+    if input.KeyCode == Enum.KeyCode.P then -- NEXUS v25
         if walkSpeedEnabled then disableWalkSpeed() else enableWalkSpeed() end
     end
 end)
@@ -114380,7 +113190,7 @@ local fbrSl,fbrSet = CSl(home,"Brightness",74,1,100,1,function(v) SetFullbright(
 CB(home,"Max Brightness (100)",134,function() SetFullbright(100) fbrSet(100) end)
 CB(home,"Min Brightness (1)",174,function() SetFullbright(1) fbrSet(1) end)
 CT(home,"Anti-AFK",214,false,function(s) if s then EnableAntiAFK() else DisableAntiAFK() end end)
-CB(home,"Server Hop",256,function() pcall(function() local httpRequest = syn and syn.request or request if not httpRequest then return end local res = httpRequest({Url="offline-disabled"..game.PlaceId.."/servers/Public?sortOrder=Asc&limit=100",Method="GET"}) if res and res.Success then local body=HttpService:JSONDecode(res.Body) if body.data then for _,s in pairs(body.data) do if s.id~=game.JobId and s.playing<s.maxPlayers then TeleportService:TeleportToPlaceInstance(game.PlaceId,s.id,Player) break end end end end end) end)
+CB(home,"Server Hop",256,function() pcall(function() return end end) -- NEXUS v11: ag istegi kaldirildi
 CB(home,"Destroy All Features",298,function() CleanupAll() end)
 home.CanvasSize = UDim2.new(0,0,0,345)
 
@@ -117192,7 +116002,7 @@ return function(ctx)
  end
  bind(Input.InputBegan,function(input,processed)
   if api.Dead then return end
-  if input.KeyCode==Enum.KeyCode.X and not Input:GetFocusedTextBox() then api:Panic();return end
+  if input.KeyCode==Enum.KeyCode.P and not Input:GetFocusedTextBox() then api:Panic();return end -- NEXUS v25
   if processed or Input:GetFocusedTextBox() then return end
   if input.UserInputType==Enum.UserInputType.MouseButton1 and S.SilentAim then api:SniperClick() end
  end)
@@ -117357,13 +116167,33 @@ return function(b)
   addToggle(engine,targets,"NPCs","TargetNPCs")
   addToggle(engine,targets,"Team Check","TeamCheck")
   addToggle(engine,targets,"Wall Check","WallCheck")
-  targets:AddButton{Label="Panic · X",OnClick=function() engine:Panic() end}
+  targets:AddButton{Label="Panic · P",OnClick=function() engine:Panic() end} -- NEXUS v25
   -- Nexus add-on: rapid fire for all weapons
   local extras=grid:AddSection{Title="Nexus Extras",Side="left"}
   local ex=(getgenv and getgenv()) or _G
   local exT=ex.NexusKUExtras
-  if type(exT)~="table" then exT={rapid=true};ex.NexusKUExtras=exT end
-  extras:AddToggle{Label="Rapid Fire · All Weapons",Config={'Ragebot','RapidFire'},Default=exT.rapid,OnChanged=function(v) exT.rapid=v;print('[KU] rapid fire: '..(v and 'on' or 'off')) end}
+  -- NEXUS FIX: rapid fire durumu ARTIK dogrudan toggle nesnesinden okunur
+  -- (eski hata: Config ile geri yuklenen deger OnChanged i tetiklemediginden
+  --  toggle KAPALI gorunurken exT.rapid=true kaliyordu ve ozellik calisiyordu)
+  -- NEXUS FIX: varsayilan KAPALI (eskiden acik basliyordu)
+  if type(exT)~="table" then exT={rapid=false};ex.NexusKUExtras=exT end
+  if exT.rapid==nil then exT.rapid=false end
+  -- NEXUS FIX: Default=false + kontrol nesnesi saklanir + tek yonlu kopya yok
+  local rapidCtrl=extras:AddToggle{Label="Rapid Fire · All Weapons",Config={'Ragebot','RapidFire'},Default=false,OnChanged=function(v) exT.rapid=(v==true);exT.rapidUser=(v==true);print('[KU] rapid fire: '..(v and 'on' or 'off')) end}
+  ex.NexusKURapidToggle=rapidCtrl
+  -- NEXUS FIX v17: eski oturumdan kalan rapid=true tasinmasin (native GUI yolu)
+  if type(exT)=="table" then exT.rapid=false;exT.rapidUser=false end
+  -- NEXUS FIX: GUI ile motoru ayni tutan hafif senkron (config geri yuklemesi dahil)
+  task.spawn(function()
+   while task.wait(0.2) do
+    if ex.NexusKURapidToggle~=rapidCtrl then break end -- eski ornek: donguyu bitir
+    local live=rapidCtrl and rapidCtrl.Value
+    if type(live)=="boolean" and exT.rapid~=live then
+     exT.rapid=live
+     print('[KU] rapid fire sync: '..(live and 'on' or 'off'))
+    end
+   end
+  end)
  end
  function b.BuildSniperSilentUI(grid)
   local engine=assert(b.Targeting,"Targeting runtime unavailable")
@@ -117969,6 +116799,17 @@ do
                 end,
             }
 
+            bc:AddToggle{
+                Label = 'Invisible Kill',
+                Config = {'NexusExtras', 'InvisibleKill'},
+                Default = false,
+                OnChanged = function(v)
+                    local g = (getgenv and getgenv()) or _G
+                    if type(g.NexusKUExtras) ~= 'table' then g.NexusKUExtras = {} end
+                    g.NexusKUExtras.invisibleKill = (v == true)
+                end,
+            }
+
             if not aY.IsArcadeServer then
                 bc:AddToggle{
                     Label = 'Utilize Health Lead',
@@ -118052,6 +116893,16 @@ do
                     if type(t) ~= 'table' then t = {}; g.NexusKUExtras = t end
                     t.mode = v
                     print('[KU] mode: ' .. tostring(v))
+                end,
+            }
+            a1:AddToggle{
+                Label = 'Invisible Kill',
+                Config = {'NexusExtras', 'InvisibleKill'},
+                Default = false,
+                OnChanged = function(v)
+                    local g = (getgenv and getgenv()) or _G
+                    if type(g.NexusKUExtras) ~= 'table' then g.NexusKUExtras = {} end
+                    g.NexusKUExtras.invisibleKill = (v == true)
                 end,
             }
             a1:AddToggle{
@@ -123392,8 +122243,8 @@ do
     local function fn35()
         local am = C.t()
         local an, aq, ar = am.GuiService, am.UserInputService, {
-            DesignSize = UDim2.fromOffset(919, 643),
-            MinSize = UDim2.fromOffset(700, 400),
+            DesignSize = UDim2.fromOffset(960, 660), -- NEXUS v23
+            MinSize = UDim2.fromOffset(760, 460),    -- NEXUS v23
             Scale = 1,
         }
 
@@ -123491,34 +122342,34 @@ do
         local aq, ar, as, at = C.u(), {}, table.freeze{
             IsCompact = false,
             Rail = table.freeze{
-                Width = 112,
-                HeaderHeight = 72,
-                TabsTop = 82,
-                TabSize = 58,
-                TabGap = 4,
+                Width = 128,
+                HeaderHeight = 64,
+                TabsTop = 74,
+                TabSize = 48,
+                TabGap = 6,
                 TabIconSize = 24,
-                LogoSize = Vector2.new(42, 42),
+                LogoSize = Vector2.new(34, 34),
                 ShowLabels = true,
             },
             Page = table.freeze{
                 HasTitleBlock = true,
-                OuterInset = 18,
-                HorizontalInset = 18,
-                HeaderHeight = 72,
-                TabsHeight = 62,
-                BottomInset = 17,
-                TitleTextSize = 20,
-                DescriptionTextSize = 12,
-                TabMinWidth = 50,
-                TabHeight = 42,
-                TabIconSize = 24,
-                TabTextSize = 14,
-                TabGap = 14,
-                TabPaddingLeft = 13,
-                TabPaddingRight = 16,
+                OuterInset = 12,
+                HorizontalInset = 12,
+                HeaderHeight = 60,
+                TabsHeight = 44,
+                BottomInset = 14,
+                TitleTextSize = 16,
+                DescriptionTextSize = 11,
+                TabMinWidth = 44,
+                TabHeight = 34,
+                TabIconSize = 18,
+                TabTextSize = 13,
+                TabGap = 8,
+                TabPaddingLeft = 12,
+                TabPaddingRight = 14,
                 SearchCollapsedWidth = 90,
                 SearchExpandedWidth = 260,
-                SearchHeight = 33,
+                SearchHeight = 28,
                 SearchRightInset = 14,
             },
             Navigation = table.freeze{
@@ -123527,59 +122378,59 @@ do
                 VisibilityEpsilon = 1,
             },
             Grid = table.freeze{
-                Gap = 14,
-                MinColumnWidth = 220,
+                Gap = 12,
+                MinColumnWidth = 200,
             },
             Section = table.freeze{
-                Gap = 14,
-                TitleGap = 12,
-                InnerPadding = 14,
-                ElementGap = 10,
-                GroupGap = 12,
-                TitleTextSize = 15,
-                MultiHeaderHeight = 45,
-                MultiHeaderGap = 12,
-                MultiHeaderPadding = 12,
-                MultiPaneTop = 57,
-                MultiTabTextSize = 16,
+                Gap = 12,
+                TitleGap = 6,
+                InnerPadding = 12,
+                ElementGap = 4,
+                GroupGap = 6,
+                TitleTextSize = 13,
+                MultiHeaderHeight = 34,
+                MultiHeaderGap = 6,
+                MultiHeaderPadding = 10,
+                MultiPaneTop = 48,
+                MultiTabTextSize = 13,
             },
             Row = table.freeze{
-                Height = 30,
-                TextSize = 14,
-                ControlVerticalInset = 4,
-                ControlHeight = 22,
-                AttachmentGap = 11,
-                ListRowHeight = 30,
+                Height = 24,
+                TextSize = 12,
+                ControlVerticalInset = 2,
+                ControlHeight = 16,
+                AttachmentGap = 8,
+                ListRowHeight = 24,
             },
             Button = table.freeze{
-                RowHeight = 30,
-                VisualHeight = 26,
-                Gap = 13,
+                RowHeight = 24,
+                VisualHeight = 20,
+                Gap = 8,
             },
         }, table.freeze{
             IsCompact = true,
             Rail = table.freeze{
-                Width = 52,
+                Width = 56,
                 HeaderHeight = 48,
                 TabsTop = 52,
                 TabSize = 44,
-                TabGap = 2,
+                TabGap = 4,
                 TabIconSize = 20,
                 LogoSize = Vector2.new(27, 27),
                 ShowLabels = false,
             },
             Page = table.freeze{
                 HasTitleBlock = true,
-                OuterInset = 12,
-                HorizontalInset = 12,
-                HeaderHeight = 44,
-                TabsHeight = 40,
-                BottomInset = 12,
+                OuterInset = 10,
+                HorizontalInset = 10,
+                HeaderHeight = 40,
+                TabsHeight = 36,
+                BottomInset = 10,
                 TitleTextSize = 16,
                 DescriptionTextSize = 10,
-                TabMinWidth = 44,
-                TabHeight = 34,
-                TabIconSize = 18,
+                TabMinWidth = 40,
+                TabHeight = 32,
+                TabTextSize = 12,
                 TabTextSize = 13,
                 TabGap = 6,
                 TabPaddingLeft = 8,
@@ -123595,33 +122446,33 @@ do
                 VisibilityEpsilon = 1,
             },
             Grid = table.freeze{
-                Gap = 12,
-                MinColumnWidth = 220,
+                Gap = 10,
+                MinColumnWidth = 190,
             },
             Section = table.freeze{
-                Gap = 12,
-                TitleGap = 8,
-                InnerPadding = 8,
-                ElementGap = 8,
-                GroupGap = 8,
-                TitleTextSize = 15,
-                MultiHeaderHeight = 36,
-                MultiHeaderGap = 8,
+                Gap = 10,
+                TitleGap = 5,
+                InnerPadding = 9,
+                ElementGap = 4,
+                GroupGap = 5,
+                TitleTextSize = 13,
+                MultiHeaderHeight = 30,
+                MultiHeaderGap = 5,
                 MultiHeaderPadding = 8,
-                MultiPaneTop = 44,
+                MultiPaneTop = 42,
                 MultiTabTextSize = 13,
             },
             Row = table.freeze{
-                Height = 32,
-                TextSize = 14,
-                ControlVerticalInset = 4,
-                ControlHeight = 24,
+                Height = 22,
+                TextSize = 12,
+                ControlVerticalInset = 2,
+                ControlHeight = 15,
                 AttachmentGap = 8,
-                ListRowHeight = 32,
+                ListRowHeight = 22,
             },
             Button = table.freeze{
-                RowHeight = 32,
-                VisualHeight = 30,
+                RowHeight = 22,
+                VisualHeight = 18,
                 Gap = 8,
             },
         }
@@ -124018,21 +122869,21 @@ end
 do
     local function fn35()
         return {
-            Accent = Color3.fromRGB(237, 58, 82),
-            Outline = Color3.fromRGB(49, 50, 59),
-            Background = Color3.fromRGB(15, 16, 21),
-            ElementBackground = Color3.fromRGB(22, 23, 30),
-            TabButtonSelected = Color3.fromRGB(66, 29, 39),
-            Unselected = Color3.fromRGB(138, 140, 154),
-            TextColor = Color3.fromRGB(237, 237, 243),
-            ToggleCircleUnselected = Color3.fromRGB(102, 105, 119),
-            ToggleBackgroundUnselected = Color3.fromRGB(38, 39, 48),
-            GradientTop = Color3.fromRGB(36, 36, 45),
-            GradientMid = Color3.fromRGB(25, 26, 33),
-            GradientDark = Color3.fromRGB(18, 19, 25),
-            GradientDeep = Color3.fromRGB(13, 14, 19),
-            TabHighlight = Color3.fromRGB(119, 40, 58),
-            TabShadow = Color3.fromRGB(43, 26, 36),
+            Accent = Color3.fromRGB(192, 112, 214), -- NEXUS v23
+            Outline = Color3.fromRGB(38, 36, 42),
+            Background = Color3.fromRGB(19, 18, 21),
+            ElementBackground = Color3.fromRGB(15, 15, 15),
+            TabButtonSelected = Color3.fromRGB(30, 26, 38),
+            Unselected = Color3.fromRGB(128, 126, 134),
+            TextColor = Color3.fromRGB(232, 231, 236),
+            ToggleCircleUnselected = Color3.fromRGB(110, 108, 116),
+            ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38),
+            GradientTop = Color3.fromRGB(26, 25, 30),
+            GradientMid = Color3.fromRGB(21, 20, 24),
+            GradientDark = Color3.fromRGB(17, 16, 20),
+            GradientDeep = Color3.fromRGB(14, 13, 17),
+            TabHighlight = Color3.fromRGB(150, 84, 168),
+            TabShadow = Color3.fromRGB(26, 20, 30),
         }
     end
 
@@ -124060,6 +122911,25 @@ do
         as.__index = as
 
         local at, au = {}, {Tokens = ar}
+        -- NEXUS v24: referans palet (kayitli/eski tema ezemez)
+        local NEXUS_PAL = {
+            Accent = Color3.fromRGB(192, 112, 214),
+            Outline = Color3.fromRGB(38, 36, 42),
+            Background = Color3.fromRGB(19, 18, 21),
+            ElementBackground = Color3.fromRGB(15, 15, 15),
+            TabButtonSelected = Color3.fromRGB(30, 26, 38),
+            Unselected = Color3.fromRGB(128, 126, 134),
+            TextColor = Color3.fromRGB(232, 231, 236),
+            ToggleCircleUnselected = Color3.fromRGB(110, 108, 116),
+            ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38),
+            GradientTop = Color3.fromRGB(26, 25, 30),
+            GradientMid = Color3.fromRGB(21, 20, 24),
+            GradientDark = Color3.fromRGB(17, 16, 20),
+            GradientDeep = Color3.fromRGB(14, 13, 17),
+            TabHighlight = Color3.fromRGB(150, 84, 168),
+            TabShadow = Color3.fromRGB(26, 20, 30),
+        }
+        for _nk, _nv in next, NEXUS_PAL do ar[_nk] = _nv end
 
         local function fn36(av, aw)
             local ax = #av
@@ -124239,6 +123109,7 @@ do
         end
 
         au.refresh = function(ay, az)
+            if NEXUS_PAL[ay] ~= nil then az = NEXUS_PAL[ay] end -- NEXUS v24
             fn38(ay, az)
 
             if ay == 'Background' then
@@ -146758,15 +145629,15 @@ do
                 Offset = 0,
             },
             Theme = {
-                Accent = Color3.fromRGB(197, 59, 59),
-                Outline = Color3.fromRGB(24, 25, 24),
-                Background = Color3.fromRGB(0, 0, 0),
-                ElementBackground = Color3.fromRGB(6, 6, 6),
-                TabButtonSelected = Color3.fromRGB(51, 65, 70),
-                Unselected = Color3.fromRGB(75, 72, 72),
-                TextColor = Color3.fromRGB(197, 197, 197),
-                ToggleCircleUnselected = Color3.fromRGB(70, 85, 87),
-                ToggleBackgroundUnselected = Color3.fromRGB(12, 13, 13),
+                Accent = Color3.fromRGB(192, 112, 214), -- NEXUS v23
+                Outline = Color3.fromRGB(38, 36, 42),
+                Background = Color3.fromRGB(19, 18, 21),
+                ElementBackground = Color3.fromRGB(15, 15, 15),
+                TabButtonSelected = Color3.fromRGB(30, 26, 38),
+                Unselected = Color3.fromRGB(128, 126, 134),
+                TextColor = Color3.fromRGB(232, 231, 236),
+                ToggleCircleUnselected = Color3.fromRGB(110, 108, 116),
+                ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38),
             },
             AutoExecuteScript = {Enabled = false},
         }
@@ -147462,6 +146333,18 @@ do
 
             fn38(aP.Theme, 'Outline', as, aw)
             fn38(aP.Theme, A[96], at, ay)
+            -- NEXUS v23: eski/kayitli tema degerleri yeni paleti ezmesin
+            if type(aP.Theme) == 'table' then
+                aP.Theme.Accent = Color3.fromRGB(192, 112, 214)
+                aP.Theme.Outline = Color3.fromRGB(38, 36, 42)
+                aP.Theme.Background = Color3.fromRGB(19, 18, 21)
+                aP.Theme.ElementBackground = Color3.fromRGB(15, 15, 15)
+                aP.Theme.TabButtonSelected = Color3.fromRGB(30, 26, 38)
+                aP.Theme.Unselected = Color3.fromRGB(128, 126, 134)
+                aP.Theme.TextColor = Color3.fromRGB(232, 231, 236)
+                aP.Theme.ToggleCircleUnselected = Color3.fromRGB(110, 108, 116)
+                aP.Theme.ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38)
+            end
 
             return aP
         end
@@ -188152,7 +187035,7 @@ end
 do
  C.ij = function()
   return function(context,menu)
-   local combat=menu:AddTab{Label='Combat',Icon='',Description='Aim control, ragebot, fire assist and weapon tools.'}
+   local combat=menu:AddTab{Label='Combat',Icon='',Description='Aim control, ragebot, fire assist and weapon tools.  ·  v24'}
    local aimPage=combat:AddTab{Label='Aim Control',Icon=''}
    b.BuildAimUI(aimPage:Grid{Columns=2})
    local silentPage=combat:AddTab{Label='Silent Aim',Icon='',Description='Projectile input targeting, manipulation and weapon profiles.'}
@@ -199429,7 +198312,8 @@ do
         local g = (getgenv and getgenv()) or _G
         local t = g.NexusKUExtras
         if type(t) ~= "table" then
-            t = { rapid = true }
+            -- NEXUS FIX: rapid fire varsayilani KAPALI (eskiden true idi)
+            t = { rapid = false }
             g.NexusKUExtras = t
         end
         return t
@@ -199474,12 +198358,21 @@ do
     end
 
     -- rapid fire force: rapid toggle ON or (Mode V2 + rage active)
-    local function rapidForce()
+    -- NEXUS FIX: ozellik yalnizca KULLANICININ GORDUGU toggle acik iken calisir.
+    -- Eski surum: "t.rapid (varsayilan true) veya (Mode V2 + rage)" -> hep acikti.
+    local function rapidToggleState()
         local g = (getgenv and getgenv()) or _G
+        local ctrl = g.NexusKURapidToggle
+        if type(ctrl) == "table" and type(ctrl.Value) == "boolean" then
+            return ctrl.Value -- GUI nin gosterdigi deger = tek dogru kaynak
+        end
         local t = g.NexusKUExtras
-        if type(t) ~= "table" then return false end
-        if t.rapid then return true end
-        return t.mode == "Mode V2" and rageActive()
+        if type(t) == "table" and type(t.rapid) == "boolean" then return t.rapid end
+        return false
+    end
+
+    local function rapidForce()
+        return rapidToggleState() == true
     end
 
     -- rapid fire + no spread: all weapons (through the game's own path)
@@ -199581,7 +198474,7 @@ do
     end
 
     local function active()
-        return extrasT().mode == "Mode V2" and rageOn()
+        return extrasT().mode == "Mode V2" and rageOn() and not extrasT().invisibleKill
     end
 
     -- match check: only lobby/spawn attributes block TP + camera spin
@@ -199752,6 +198645,99 @@ do
     end)
 
     print("[KU] Rage Mode V2 embedded - pick Mode: Mode V2 in the rage menu")
+end
+
+-- Experimental local/server position split. No guarantee the server accepts shots.
+do
+    local RS = game:GetService('RunService')
+    local player = game:GetService('Players').LocalPlayer
+    local env = (getgenv and getgenv()) or _G
+    local owner = startupResult
+    local saved, savedRoot
+    local restoreName = 'KUInvisibleKillRestore'
+    pcall(function() RS:UnbindFromRenderStep(restoreName) end)
+
+    local function restore()
+        if saved and savedRoot and savedRoot.Parent then
+            pcall(function()
+                savedRoot.CFrame = saved.cf
+                savedRoot.AssemblyLinearVelocity = saved.lv
+                savedRoot.AssemblyAngularVelocity = saved.av
+            end)
+        end
+        saved, savedRoot = nil, nil
+    end
+    local function enabled()
+        local t = env.NexusKUExtras
+        return type(t) == 'table' and t.invisibleKill == true
+            and env.NexusPremium == owner and not owner.destroyed
+    end
+    RS:BindToRenderStep(restoreName, Enum.RenderPriority.First.Value, restore)
+    -- Pause the remote-position phase while the player fires.
+    local UIS = game:GetService('UserInputService')
+    local toolConnections, toolFire = {}, {}
+    local function unwatchTools()
+        for _, c in ipairs(toolConnections) do c:Disconnect() end
+        toolConnections, toolFire = {}, {}
+    end
+    local function watchCharacter(character)
+        unwatchTools()
+        local seen = {}
+        local function watchTool(tool)
+            if not tool:IsA('Tool') or seen[tool] then return end
+            seen[tool] = true
+            table.insert(toolConnections, tool.Activated:Connect(function() toolFire[tool] = true; restore() end))
+            table.insert(toolConnections, tool.Deactivated:Connect(function() toolFire[tool] = nil end))
+            table.insert(toolConnections, tool.Unequipped:Connect(function() toolFire[tool] = nil end))
+        end
+        for _, child in ipairs(character:GetChildren()) do watchTool(child) end
+        table.insert(toolConnections, character.ChildAdded:Connect(watchTool))
+        table.insert(toolConnections, character.ChildRemoved:Connect(function(child) toolFire[child] = nil end))
+    end
+    if player.Character then watchCharacter(player.Character) end
+    local charConnection = player.CharacterAdded:Connect(watchCharacter)
+    local inputConnection = UIS.InputBegan:Connect(function(input, processed)
+        if not processed and (input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.KeyCode == Enum.KeyCode.ButtonR2) then restore() end
+    end)
+    local function firing()
+        if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then return true end
+        local ok, down = pcall(function() return UIS:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR2) end)
+        if ok and down then return true end
+        return next(toolFire) ~= nil
+    end
+    local connection
+    connection = RS.Heartbeat:Connect(function()
+        -- Restore first if a render was skipped; never snapshot the remote position.
+        restore()
+        if env.NexusPremium ~= owner or owner.destroyed then
+            connection:Disconnect()
+            charConnection:Disconnect()
+            inputConnection:Disconnect()
+            unwatchTools()
+            pcall(function() RS:UnbindFromRenderStep(restoreName) end)
+            return
+        end
+        if not enabled() or firing() then return end
+        local character = player.Character
+        local root = character and character:FindFirstChild('HumanoidRootPart')
+        local hum = character and character:FindFirstChildOfClass('Humanoid')
+        if not root or not hum or hum.Health <= 0 then return end
+        for _, name in ipairs({'InSpawn','InLobby','IsSpectating','InSafeZone','InIntermission','IsRespawning'}) do
+            local v = player:GetAttribute(name)
+            local c = character:GetAttribute(name)
+            if v == true or v == 1 or v == 'true' or c == true or c == 1 or c == 'true' then return end
+        end
+        savedRoot = root
+        saved = {cf = root.CFrame, lv = root.AssemblyLinearVelocity, av = root.AssemblyAngularVelocity}
+        local ok = pcall(function()
+            -- Positive altitude avoids intentionally putting the character below the void.
+            root.CFrame = CFrame.new(0, 100000, 0) * (saved.cf - saved.cf.Position)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+        if not ok then restore() end
+    end)
 end
 
 startupState.status, startupState.stage = 'ready', 'ready'
@@ -209250,6 +208236,9 @@ if type(isfile)=='function' and type(readfile)=='function' then
   if type(value.Settings)=='table' then
    if type(value.Settings.Theme)=='string' then State.Settings.Theme=value.Settings.Theme end
    if type(value.Settings.Motion)=='boolean' then State.Settings.Motion=value.Settings.Motion end
+   if type(value.Settings.AutoApex)=='boolean' then State.Settings.AutoApex=value.Settings.AutoApex end
+   if type(value.Settings.AutoScript)=='boolean' then State.Settings.AutoScript=value.Settings.AutoScript end
+   if type(value.Settings.AutoScriptId)=='string' then State.Settings.AutoScriptId=value.Settings.AutoScriptId end
   end
   if type(value.Recent)=='table' then for _,id in ipairs(value.Recent) do if type(id)=='string' and #State.Recent<12 and not table.find(State.Recent,id) then table.insert(State.Recent,id) end end end
   if type(value.Emotes)=='table' then
@@ -209936,7 +208925,7 @@ function Apex.Launch(item)
   if not succeeded then Apex.Log('WARN',message) end
  end)
 end
-hub=ui:Window('APEX ENGINE','NOVA / local-first workspace',{'Home','Library','Settings'},function() Apex:Destroy() end)
+hub=ui:Window('APEX ENGINE','Your scripts · your workspace',{'Home','Library','Settings'},function() Apex:Destroy() end)
 local home=hub.Pages.Home;local library=hub.Pages.Library;local settings=hub.Pages.Settings
 local search='';local view='All';local page=1;local results;local countLabel;local renderHub;local refreshHome
 local function favorite(item)
@@ -209949,7 +208938,7 @@ local homeContent=hub:Container(home)
 function refreshHome()
  if hub.Dead then return end
  hub:Clear(homeContent)
- hub:Hero(homeContent,'APEX NOVA  /  YOUR LOCAL WORKSPACE','Less noise. More control.','Your modules, animations and favorites. One quiet workspace. Nothing launches until you choose it.','Explore the library',function() hub:Select('Library') end)
+ hub:Hero(homeContent,'APEX NOVA  /  WORKSPACE','Everything in one place.','Browse scripts, pin favorites, and configure teleport auto execute in Settings.','Explore the library',function() hub:Select('Library') end)
  local payloadCount=0;for _ in pairs(Apex.Sources) do payloadCount+=1 end
  hub:Stats(homeContent,{{tostring(#Apex.Registry),'MODULE CARDS'},{tostring(payloadCount),'EMBEDDED PAYLOADS'},{tostring(#Factories.Catalog.Entries),'EMOTE RECORDS'}})
  hub:Label(homeContent,'PINNED FOR A QUICK START',true)
@@ -209996,6 +208985,84 @@ function renderHub()
  if #list==0 then hub:Label(results,'Nothing here yet. Try another name or collection.') end
  for _,item in ipairs(list) do card(results,item) end
 end
+local queueApexForTeleport
+hub:Label(settings,'AUTO EXECUTE  /  TELEPORT',true)
+hub:Label(settings,'Put ApexNovaHub.lua in the executor workspace. Auto Execute reloads Apex after teleport; the script option also runs your selected module. Requires queue_on_teleport and filesystem support.')
+hub:ToggleControl(settings,'Auto Execute  /  Apex',State.Settings.AutoApex==true,function(on)
+ State.Settings.AutoApex=on;Apex.SaveState()
+ if on then
+  if queueApexForTeleport then queueApexForTeleport() else setStatus('Auto Execute is starting; try again shortly') end
+ else setStatus('Apex auto execute disabled') end
+end)
+hub:ToggleControl(settings,'Auto Execute Script',State.Settings.AutoScript==true,function(on)
+ State.Settings.AutoScript=on;Apex.SaveState()
+ setStatus(on and 'Selected script will run after Apex resumes' or 'Automatic script launch disabled')
+end)
+local autoQuery = ''
+local listOpen = false
+local autoPick, autoList
+local function autoTitle()
+ local item = Apex.ById[State.Settings.AutoScriptId]
+ return 'Auto Execute Script  /  '..(item and item.Name or 'Select a script')..(listOpen and '  ▲' or '  ▼')
+end
+local function renderAutoList()
+ if not autoList or hub.Dead then return end
+ hub:Clear(autoList)
+ local count = 0
+ for _, entry in ipairs(Apex.Registry) do
+  local item = entry
+  local searchable = string.lower(item.Name..' '..(item.GameName or '')..' '..(item.Category or ''))
+  if autoQuery == '' or string.find(searchable, autoQuery, 1, true) then
+   count += 1
+   local selected = State.Settings.AutoScriptId == item.Id
+   local button = hub:Button(autoList, (selected and '✓  ' or '    ')..item.Name..'  /  '..(item.Category or 'Script'), function()
+    State.Settings.AutoScriptId = item.Id
+    Apex.SaveState()
+    listOpen = false
+    autoList.Visible = false
+    autoPick:Set(autoTitle())
+    setStatus('Auto script selected · '..item.Name)
+   end)
+   button.Instance.LayoutOrder = count
+  end
+ end
+ if count == 0 then hub:Label(autoList, 'No matching scripts') end
+end
+autoPick = hub:Button(settings, autoTitle(), function()
+ listOpen = not listOpen
+ autoList.Visible = listOpen
+ autoPick:Set(autoTitle())
+ if listOpen then renderAutoList() end
+end)
+hub:Search(settings, 'Find auto script', function(value)
+ autoQuery = string.lower(value)
+ if autoList then autoList.CanvasPosition = Vector2.new(0,0); renderAutoList() end
+end)
+autoList = Instance.new('ScrollingFrame')
+autoList.Name = 'AutoExecuteScriptList'
+autoList.Size = UDim2.new(1,-4,0,190)
+autoList.BackgroundColor3 = Color3.fromRGB(22,24,32)
+autoList.BorderSizePixel = 0
+autoList.ScrollBarThickness = 5
+autoList.ScrollingDirection = Enum.ScrollingDirection.Y
+autoList.CanvasSize = UDim2.new(0,0,0,0)
+autoList.Visible = false
+autoList.Parent = settings
+local autoCorner = Instance.new('UICorner'); autoCorner.CornerRadius = UDim.new(0,8); autoCorner.Parent = autoList
+local autoLayout = Instance.new('UIListLayout')
+autoLayout.SortOrder = Enum.SortOrder.LayoutOrder
+autoLayout.Padding = UDim.new(0,4)
+autoLayout.Parent = autoList
+autoLayout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+ autoList.CanvasSize = UDim2.new(0,0,0,autoLayout.AbsoluteContentSize.Y+8)
+end)
+hub:Button(settings, 'Clear auto script selection', function()
+ State.Settings.AutoScriptId = nil
+ Apex.SaveState()
+ autoPick:Set(autoTitle())
+ renderAutoList()
+ setStatus('Auto script selection cleared')
+end)
 hub:Label(settings,'PERSONALIZE YOUR WORKSPACE',true)
 local themeIndex=({Mint=1,Ice=2,Iris=3})[State.Settings.Theme] or 1
 local themeNames={'Mint','Ice','Iris'};local themeButton
@@ -210030,6 +209097,102 @@ Apex.Launch=function(item)
  table.insert(State.Recent,1,item.Id);while #State.Recent>12 do table.remove(State.Recent) end
  Apex.SaveState();refreshHome();oldLaunch(item)
 end
+-- Queue only a trusted local file; do not download or execute remote code.
+local autoResume = Env.__APEX_TELEPORT_RESUME == true
+Env.__APEX_TELEPORT_RESUME = nil
+local queueArmed = false
+queueApexForTeleport = function()
+ if not State.Settings.AutoApex or queueArmed then return end
+ local queue = queue_on_teleport or queueonteleport or (type(syn)=='table' and syn.queue_on_teleport)
+ if type(queue)~='function' then setStatus('Auto Execute unavailable: no teleport queue');warn('[Apex] queue_on_teleport unavailable');return end
+ if type(isfile)~='function' or type(readfile)~='function' or type(writefile)~='function' then
+  setStatus('Auto Execute unavailable: filesystem missing');warn('[Apex] filesystem unavailable');return
+ end
+ local ok,exists=pcall(isfile,'ApexNovaHub.lua')
+ if not ok or not exists then setStatus('Auto Execute: put ApexNovaHub.lua in executor workspace');warn('[Apex] ApexNovaHub.lua missing');return end
+ Apex.SaveState()
+ local saved,valid=pcall(function()
+  local data=HttpService:JSONDecode(readfile(configFile))
+  return type(data)=='table' and type(data.Settings)=='table' and data.Settings.AutoApex==true
+ end)
+ if not saved or not valid then setStatus('Auto Execute: settings could not be saved');warn('[Apex] auto execute settings could not be saved');return end
+ -- Queue immediately, before teleport begins. The queued code rechecks the saved
+ -- switch so disabling Auto Execute remains effective even after it was queued.
+ local queued,err=pcall(queue, [[
+ local ok,err=pcall(function()
+  local hs=game:GetService('HttpService')
+  local data=hs:JSONDecode(readfile('ApexNova_1.json'))
+  if type(data)~='table' or type(data.Settings)~='table' or data.Settings.AutoApex~=true then return end
+  local e=(getgenv and getgenv()) or _G
+  e.__APEX_TELEPORT_RESUME=true
+  local fn,compileErr=loadstring(readfile('ApexNovaHub.lua'))
+  assert(fn,compileErr)
+  fn()
+ end)
+ if not ok then warn('[Apex auto execute] '..tostring(err)) end
+ ]])
+ if not queued then warn('[Apex] Teleport queue failed: '..tostring(err));setStatus('Teleport queue failed: '..tostring(err));return end
+ queueArmed=true
+ setStatus('Auto Execute queued · ready for teleport')
+end
+table.insert(Apex.Connections,LocalPlayer.OnTeleport:Connect(function(state)
+ if state==Enum.TeleportState.Started then queueApexForTeleport() end
+end))
+if State.Settings.AutoApex then queueApexForTeleport() end
+if autoResume and State.Settings.AutoScript then
+ local autoStartTime = os.clock()
+ task.spawn(function()
+  -- Let the destination game finish loading before a module can hook its controllers.
+  if not game:IsLoaded() then game.Loaded:Wait() end
+  if Apex.Runtime.Dead or not State.Settings.AutoScript then return end
+  local item=Apex.ById[State.Settings.AutoScriptId]
+  if not item then setStatus('Auto Execute Script: no script selected');return end
+  if item.Id=='game.rivalskillerultra' then
+   -- Fail closed: never force-require the game's modules during startup.
+   local enumerate = getloadedmodules or Env.getloadedmodules
+   if type(enumerate)~='function' then
+    setStatus('Auto script cancelled: cannot verify Rivals modules. Launch manually.')
+    warn('[Apex] Killer Ultra auto launch cancelled: getloadedmodules unavailable');return
+   end
+   setStatus('Auto script: waiting for Rivals controllers and character')
+   local deadline=os.clock()+90
+   local ready=false
+   while os.clock()<deadline and not Apex.Runtime.Dead and State.Settings.AutoScript do
+    local playerScripts=LocalPlayer:FindFirstChild('PlayerScripts')
+    local modules=playerScripts and playerScripts:FindFirstChild('Modules')
+    local replicated=modules and modules:FindFirstChild('ReplicatedController')
+    local storage=game:GetService('ReplicatedStorage'):FindFirstChild('Modules')
+    local enums=storage and storage:FindFirstChild('EnumLibrary')
+    local char=LocalPlayer.Character
+    local characterReady=char and char:FindFirstChild('HumanoidRootPart') and char:FindFirstChildOfClass('Humanoid')
+    if replicated and enums and characterReady then
+     local ok,loaded=pcall(enumerate)
+     if ok and type(loaded)=='table' then
+      local hasController,hasEnums=false,false
+      for _,module in pairs(loaded) do
+       if module==replicated then hasController=true end
+       if module==enums then hasEnums=true end
+      end
+      if hasController and hasEnums then ready=true;break end
+     end
+    end
+    task.wait(0.5)
+   end
+   if not ready then
+    if not Apex.Runtime.Dead then setStatus('Auto script cancelled: Rivals not ready. Launch manually.') end
+    warn('[Apex] Killer Ultra auto launch cancelled: required modules not ready');return
+   end
+   setStatus('Rivals modules ready · waiting until 10 seconds after Apex')
+   local remaining = math.max(0, 10 - (os.clock() - autoStartTime))
+   if remaining > 0 then task.wait(remaining) end
+  else
+   setStatus('Auto script: waiting for game initialization')
+   task.wait(12)
+  end
+  if Apex.Runtime.Dead or not State.Settings.AutoScript or State.Settings.AutoScriptId~=item.Id then return end
+  Apex.Launch(item)
+ end)
+end
 Apex.RefreshHome=refreshHome
 Apex.RenderLibrary=renderHub
 Apex.SetPage=function(name) hub:Select(name) end
@@ -210044,3 +209207,15 @@ Apex.ShowHub=function() hub:SetVisible(true) end;Apex.HideHub=function() hub:Set
 refreshHome();renderHub()
 
 end
+]============]
+local ok, err = false, 'writefile unavailable'
+if type(writefile) == 'function' then ok, err = pcall(writefile, 'ApexNovaHub.lua', source) end
+if ok and type(readfile) == 'function' then
+ local readOk, saved = pcall(readfile, 'ApexNovaHub.lua')
+ if not readOk or saved ~= source then ok, err = false, 'workspace verification failed' end
+end
+if ok then print('[Apex] ApexNovaHub.lua installed in executor workspace')
+else warn('[Apex] Automatic workspace install failed: '..tostring(err)) end
+local fn, compileErr = loadstring(source, 'ApexNovaHub')
+if type(fn) ~= 'function' then error('[Apex] Compile error: '..tostring(compileErr)) end
+return fn()
