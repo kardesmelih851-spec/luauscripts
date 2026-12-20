@@ -105638,320 +105638,6 @@ end
   if label then pcall(function() label:SetText(text) end) end
  end})
 
- S.GodMode=(function()
--- Opt-in experimental position-spoof attempt. Local edits do NOT verify damage immunity.
-return function(ctx)
- local Player=ctx.Player
- local clock=ctx.Clock or os.clock
- local api={Enabled=false,Dead=false,Active=nil,Status='God Mode off',DamageObserved=false,LastError=nil}
- local DROP=2.346
- local COLLIDER_Y=2.328
- local CROUCH_COLLIDER_Y=1.328
- local function status(text)
-  if api.Status==text then return end;api.Status=text
-  print("[DOORS] GodMode: "..text)
-  if ctx.OnStatus then pcall(ctx.OnStatus,text) end
- end
- local function part(char,name)
-  local p=char and char:FindFirstChild(name)
-  return p and p:IsA('BasePart') and p or nil
- end
- local function closeFrame(a,b,tolerance)
-  tolerance=tolerance or .05
-  return (a.Position-b.Position).Magnitude<tolerance and a.LookVector:Dot(b.LookVector)>.999
- end
- local function isFrame(v)
-  return typeof(v)=='CFrame' or (type(v)=='table' and v.Position~=nil)
- end
- local function sameValue(a,b)
-  if isFrame(a) and isFrame(b) then return closeFrame(a,b,.001) end
-  if type(a)=='number' and type(b)=='number' then return math.abs(a-b)<.0001 end
-  return a==b
- end
- local function floorName()
-  if not ctx.Floor then return nil end
-  local ok,value=pcall(ctx.Floor)
-  return ok and value or nil
- end
- -- Undo values this feature still owns, without clearing the active snapshot.
- local function rollback(r)
-  if not r then return end
-  -- Restore only values still holding the exact value this feature wrote.
-  for i=#r.Edits,1,-1 do
-   local edit=r.Edits[i]
-   pcall(function()
-    if edit.Object.Parent and sameValue(edit.Object[edit.Key],edit.Applied) then edit.Object[edit.Key]=edit.Before end
-   end)
-  end
-  if r.Mode=='Modern' and r.Character==Player.Character and r.Root.Parent then
-   -- Decide from pre-restore positions which collision parts still hold our placement.
-   local rootBefore=r.Root.CFrame
-   local pending={}
-   for _,rec in ipairs(r.Rels or {}) do
-    if rec.Object.Parent and (rec.Object.Position-(rootBefore.Position+rec.Target)).Magnitude<.05 then
-     table.insert(pending,rec)
-    end
-   end
-   -- Undo the one-time root drop, but never launch a character that already moved vertically.
-   pcall(function()
-    local drop=r.Drop
-    if drop and drop.Root.Parent then
-     local root=drop.Root
-     if closeFrame(root.CFrame,drop.Applied) then
-      root.CFrame=drop.Before
-     elseif math.abs(root.Position.Y-drop.Applied.Position.Y)<1 then
-      root.CFrame=root.CFrame*CFrame.new(0,DROP,0)
-     end
-    end
-   end)
-   -- Restore collision parts to their original offset from the now-restored root.
-   for _,rec in ipairs(pending) do
-    pcall(function() rec.Object.Position=r.Root.Position+rec.Before end)
-   end
-  end
-  r.Written=false;r.Drop=nil;r.Rels=nil;r.Edits={};r.BeforeC1=nil
- end
- local function restore()
-  local r=api.Active;api.Active=nil;if not r then return end
-  rollback(r)
-  if r.CrouchSent and r.CrouchRemote then
-   pcall(function()
-    if r.CrouchRemote.Parent and ctx.SendCrouch then ctx.SendCrouch(r.CrouchRemote,false,false) end
-   end)
-  end
-  if r.HearingForced and ctx.GetHearing and ctx.SetHearing then
-   pcall(function() if ctx.GetHearing()==true then ctx.SetHearing(r.HearingBefore) end end)
-  end
- end
- local function probe(char)
-  if not char or not char.Parent then return nil,'Waiting for character' end
-  local hum=char:FindFirstChildOfClass('Humanoid');local root=part(char,'HumanoidRootPart')
-  local collision=part(char,'Collision')
-  if not hum or not root or not collision then return nil,'Waiting for Humanoid / HumanoidRootPart / Collision' end
-  if hum.Health<=0 then return nil,'Waiting for living character' end
-  local cp=part(char,'CollisionPart');local torso=part(char,'LowerTorso')
-  local joint=torso and torso:FindFirstChild('Root')
-  local crouch=collision:FindFirstChild('CollisionCrouch')
-  if crouch and not crouch:IsA('BasePart') then crouch=nil end
-  if cp or torso or hum.RigType==Enum.HumanoidRigType.R15 then
-   local missing={}
-   if not cp then table.insert(missing,'CollisionPart') end
-   if not torso then table.insert(missing,'LowerTorso') end
-   if not joint or not (joint:IsA('Motor6D') or joint:IsA('Weld')) then table.insert(missing,'LowerTorso.Root (Motor6D/Weld)') end
-   if #missing>0 then return nil,'Waiting for modern rig: '..table.concat(missing,', ') end
-   return {Character=char,Humanoid=hum,Root=root,Collision=collision,CollisionPart=cp,Joint=joint,Crouch=crouch,Mode='Modern'}
-  end
-  return {Character=char,Humanoid=hum,Root=root,Collision=collision,Mode='Legacy'}
- end
- local function sameRig(a,b)
-  return a and b and a.Character==b.Character and a.Humanoid==b.Humanoid and a.Root==b.Root and a.Collision==b.Collision and a.CollisionPart==b.CollisionPart and a.Joint==b.Joint and a.Crouch==b.Crouch
- end
- local function edit(r,object,key,value)
-  local found
-  for _,e in ipairs(r.Edits) do if e.Object==object and e.Key==key then found=e;break end end
-  if not found then
-   found={Object=object,Key=key,Before=object[key],Applied=value};table.insert(r.Edits,found)
-  end
-  if not sameValue(object[key],value) then object[key]=value end
- end
- local function apply(r,first)
-  -- No unverified legacy rig fallback: wait for the modern R15 structure.
-  if r.Mode~='Modern' then return false end
-  if first then
-   -- Constants come from the inspected Abysall "Position Spoof" branch (Main.luau, Aug 2026).
-   -- No Weld, clone or CanCollide rewrite is made here.
-   r.Rels={
-    {Object=r.Collision,Before=r.Collision.Position-r.Root.Position,Target=Vector3.new(0,COLLIDER_Y,0)},
-    {Object=r.CollisionPart,Before=r.CollisionPart.Position-r.Root.Position,Target=Vector3.new(0,COLLIDER_Y,0)},
-   }
-   if r.Crouch then table.insert(r.Rels,{Object=r.Crouch,Before=r.Crouch.Position-r.Root.Position,Target=Vector3.new(0,CROUCH_COLLIDER_Y,0)}) end
-   r.BeforeC1=r.Joint.C1
-  end
-  -- Reference parity: Fools/OldHotel skip these offsets and use a remote MotorReplication path
-  -- which this helper deliberately does not reproduce. Re-read the floor every tick.
-  local floor=floorName()
-  r.Floor=floor
-  r.WaitFloor=floor==nil
-  r.CanDrop=floor~=nil and floor~='Fools' and floor~='OldHotel'
-  -- Not applicable yet (floor unknown or skip floor): undo anything written earlier.
-  -- The caller keeps first=true (Applied=false) so a late floor value is re-evaluated.
-  if r.WaitFloor or not r.CanDrop then
-   if r.Written then rollback(r) end
-   return false
-  end
-  -- Always compute from the captured original so repeated ticks never accumulate a CFrame shift.
-  local wantedC1=r.BeforeC1*CFrame.new(0,-DROP,0)
-  edit(r,r.Joint,'C1',wantedC1)
-  if not sameValue(r.Joint.C1,wantedC1) then error('rig rejected LowerTorso.Root C1; spoof not confirmed') end
-  edit(r,r.Humanoid,'HipHeight',.05)
-  if not sameValue(r.Humanoid.HipHeight,.05) then error('rig rejected HipHeight; spoof not confirmed') end
-  -- Drop the root on the first write, then keep it down: if the game pulls
-  -- the character back up to the surface (position check / teleport), push
-  -- it down again so the half-underground state persists.
-  if r.CanDrop then
-   if first then
-    local rootBefore=r.Root.CFrame
-    r.Root.CFrame=rootBefore*CFrame.new(0,-DROP,0)
-    if not closeFrame(r.Root.CFrame,rootBefore*CFrame.new(0,-DROP,0)) then
-     r.Root.CFrame=rootBefore
-     error('humanoid root position write was rejected')
-    end
-    r.Drop={Root=r.Root,Before=rootBefore,Applied=r.Root.CFrame,SunkY=r.Root.Position.Y}
-    task.delay(1.5,function()
-     if r.Drop and r.Root and r.Root.Parent then
-      print(string.format("[DOORS] GodMode: rootY=%.2f sunkY=%.2f beforeY=%.2f",r.Root.Position.Y,r.Drop.SunkY or r.Root.Position.Y,r.Drop.Before.Position.Y))
-     end
-    end)
-   elseif r.Drop and r.Drop.Root.Parent then
-    local sunkY=r.Drop.SunkY or r.Drop.Applied.Position.Y
-    local raised=r.Root.Position.Y-sunkY
-    local flat=r.Root.Position-r.Drop.Before.Position
-    if raised>.5 and Vector3.new(flat.X,0,flat.Z).Magnitude<1.5 then
-     r.Root.CFrame=r.Root.CFrame*CFrame.new(0,-raised,0)
-     r.Drop.SunkY=r.Root.Position.Y
-     if not r.LastRaise or clock()-r.LastRaise>2 then
-      r.LastRaise=clock()
-      print("[DOORS] GodMode: root pulled back up "..string.format("%.2f",raised).." studs - re-dropping")
-     end
-    end
-   end
-  end
-  -- Keep the physical colliders fixed relative to the root each pre-physics step.
-  local colTarget=r.Root.Position+Vector3.new(0,COLLIDER_Y,0)
-  local colOk,colErr=pcall(function() r.Collision.Position=colTarget end)
-  if not colOk then error('collision part rejected placement: '..tostring(colErr)) end
-  if (r.Collision.Position-colTarget).Magnitude>.01 then error('collision part ignored placement; spoof not confirmed') end
-  local partOk,partErr=pcall(function() r.CollisionPart.Position=colTarget end)
-  if not partOk then error('CollisionPart rejected placement: '..tostring(partErr)) end
-  if r.Crouch then pcall(function() r.Crouch.Position=r.Root.Position+Vector3.new(0,CROUCH_COLLIDER_Y,0) end) end
-  if ctx.GetCrouchRemote and ctx.SendCrouch then
-   local ok,remote=pcall(ctx.GetCrouchRemote)
-   remote=ok and remote or nil
-   if remote then
-    -- The remote may appear or be replaced after the initial rig snapshot.
-    -- Track the actual remote we use so disabling the mode can undo crouch.
-    if r.CrouchRemote~=remote then
-     if r.CrouchSent and r.CrouchRemote and r.CrouchRemote.Parent then
-      pcall(function() ctx.SendCrouch(r.CrouchRemote,false,false) end)
-     end
-     r.CrouchRemote=remote;r.CrouchSent=false;r.NextCrouch=0
-    end
-    local now=clock()
-    if (not r.CrouchSent) or now>=(r.NextCrouch or 0) then
-     local sent=pcall(function() ctx.SendCrouch(remote,true,true) end)
-     if sent then r.CrouchSent=true;r.NextCrouch=now+.1 end
-    end
-   end
-  end
-  if ctx.GetHearing and ctx.SetHearing then
-   if first then r.HearingBefore=ctx.GetHearing();r.HearingForced=r.HearingBefore~=true end
-   if ctx.GetHearing()~=true then ctx.SetHearing(true) end
-  end
-  r.Written=true
-  return true
- end
- local function reject(err)
-  api.LastError=tostring(err);api.Enabled=false;restore();status('God Mode stopped: '..api.LastError)
-  if ctx.OnRejected then pcall(ctx.OnRejected,api.LastError) end
- end
- local function observeDamage(r)
-  local health=r.Humanoid.Health
-  if health<r.LastHealth then
-   api.DamageObserved=true
-   if not r.DamageNotified then
-    r.DamageNotified=true
-    if ctx.OnDamage then pcall(ctx.OnDamage,r.LastHealth-health,health) end
-   end
-  end
-  r.LastHealth=health
- end
- function api:Update()
-  if self.Dead or not self.Enabled then return end
-  if Player.Character==self.RemovingCharacter and self.RemovingCharacter~=nil then status('Waiting for respawn - protection unverified');return end
-  self.RemovingCharacter=nil
-  if self.Active and self.Active.Character==Player.Character then observeDamage(self.Active) end
-  local nextRig,reason=probe(Player.Character)
-  if not nextRig then restore();status((self.DamageObserved and 'Damage observed - ' or '')..reason..' - protection unverified');return end
-  if not sameRig(self.Active,nextRig) then
-   restore();nextRig.Edits={};nextRig.LastHealth=nextRig.Humanoid.Health;self.Active=nextRig
-  end
-  local r=self.Active
-  if r.Mode~='Modern' then
-   status('Waiting for modern R15 rig - no offsets applied on legacy rig')
-   return
-  end
-  -- Re-probe the floor every tick until offsets are written, then keep first=false.
-  local ok,applied=pcall(apply,r,not r.Written)
-  if not ok then reject(applied);return end
-  r.Applied=applied==true
-  observeDamage(self.Active)
-  local dropText=r.WaitFloor and 'waiting for floor info' or (r.Drop and 'root dropped once' or ('not applied on '..tostring(r.Floor)..' - use Hide Assist'))
-  status(self.DamageObserved and 'Damage observed while enabled - NOT immune' or ('Experimental '..self.Active.Mode..' spoof: '..dropText..' - immunity UNVERIFIED'))
- end
- function api:PhysicsStep()
-  if self.Dead or not self.Enabled then return end
-  local ok,err=pcall(self.Update,self)
-  if not ok then reject(err) end
- end
- function api:SetEnabled(value)
-  if self.Dead then return false end
-  value=value==true
-  if self.Enabled==value then if value then self:PhysicsStep() end;return self.Enabled==value end
-  self.Enabled=value
-  if value then self.DamageObserved=false;self.LastError=nil;self:PhysicsStep()
-  else restore();status('God Mode off - owned spoof values restored') end
-  return self.Enabled==value
- end
- function api:CharacterRemoving(char)
-  if self.Dead then return end
-  self.RemovingCharacter=char
-  if self.Active and self.Active.Character==char then restore() end
- end
- function api:GetStatus()
-  return {Enabled=self.Enabled,Active=self.Active~=nil,Applied=self.Active and self.Active.Applied==true or false,Mode=self.Active and self.Active.Mode,DamageObserved=self.DamageObserved,DamageImmunityVerified=false,Text=self.Status,Error=self.LastError}
- end
- function api:Destroy()
-  if self.Dead then return end
-  self.Enabled=false;restore();self.Dead=true
- end
- return api
-end
-
- end)()({Player=LocalPlayer,
-  GetHearing=function() return Toggles.FigureHearing and Toggles.FigureHearing.Value or false end,
-  SetHearing=function(value)
-   local t=Toggles.FigureHearing
-   if not t then return end
-   -- FigureHearing is locked as PENDING FIXES; God Mode still needs it as a dependency.
-   if t.Disabled then
-    t.Value=value==true
-    if type(t.Display)=='function' then pcall(t.Display,t) end
-    return
-   end
-   t:SetValue(value)
-  end,
-  Floor=function()
-   local f=Floor
-   if not f or not f.Parent then
-    local gd=ReplicatedStorage:FindFirstChild("GameData")
-    f=gd and gd:FindFirstChild("Floor") or nil
-    if f then Floor=f end
-   end
-   return (f and tostring(f.Value)) or nil
-  end,
-  GetCrouchRemote=function()
-   local modern=ReplicatedStorage:FindFirstChild("RemotesFolder")
-   local r=(modern and modern:FindFirstChild("Crouch")) or (RemotesFolder and RemotesFolder:FindFirstChild("Crouch"))
-   return r or nil
-  end,
-  SendCrouch=function(remote,a,b) if remote and remote.Parent then remote:FireServer(a,b) end end,
-  OnStatus=function(text) local label=S.EntityControlLabels.Godmode;if label then pcall(function() label:SetText(text) end) end end,
-  OnDamage=function() Notify("Damage observed while God Mode is enabled. Spoof position is NOT verified immunity.",6) end,
-  OnRejected=function(err)
-   Notify("God Mode stopped: "..tostring(err),5)
-   if Toggles.Godmode and Toggles.Godmode.Value then Toggles.Godmode:SetValue(false) end
-  end})
-
 	-- Screech models belong to the native game lifecycle. Never destroy them.
 	-- Look assistance only; the game's own handler performs cleanup.
 	-- Camera writes run at RenderPriority.Camera+1 — AFTER the game's own
@@ -106246,7 +105932,7 @@ end
 		local curRooms = workspace:FindFirstChild("CurrentRooms")
 		local function checkCloset(closet)
 			if not closet or not closet.Parent then return end
-			local prompt = closet:FindFirstChild("HidePrompt")
+			local prompt = closet:FindFirstChild("HidePrompt", true)
 				or closet:FindFirstChildWhichIsA("ProximityPrompt", true)
 			if not prompt or not prompt.Enabled then return end
 			if closet:GetAttribute("Occupied") then return end
@@ -106255,7 +105941,7 @@ end
 				and hiddenPlayer.Value ~= LocalPlayer.Character then
 				return
 			end
-			local pos = GetObjPos(closet)
+			local pos = GetObjPos(prompt.Parent) or GetObjPos(closet)
 			if not pos then return end
 			local d = (hrp.Position - pos).Magnitude
 			if d < bestDist then
@@ -106745,43 +106431,61 @@ end
  S.HideAssist=(function()
 -- Conservative prompt-only hiding assistance; never claims server immunity or teleports.
 return function(ctx)
- local self={Enabled=false,Dead=false,NextAttempt=0,Status='Hide assist off'}
+ local self={Enabled=false,Dead=false,NextAttempt=0,NextMove=0,Moving=false,Status='Auto Hide off'}
+ local function stopMoving()
+  if self.Moving then
+   local hum=ctx.Character() and ctx.Character():FindFirstChildOfClass('Humanoid')
+   local root=ctx.Root()
+   if hum and root then pcall(function() hum:MoveTo(root.Position) end) end
+   self.Moving=false
+  end
+ end
  local function setStatus(text)
   if self.Status==text then return end
   self.Status=text;if ctx.Status then pcall(ctx.Status,text) end
  end
  function self:SetEnabled(value)
-  self.Enabled=value==true;self.NextAttempt=0
-  setStatus(self.Enabled and 'Watching threats - stay near a hiding spot' or 'Hide assist off')
+  self.Enabled=value==true;self.NextAttempt=0;self.NextMove=0
+  if not self.Enabled then stopMoving() end
+  setStatus(self.Enabled and 'Auto Hide watching for threats' or 'Auto Hide off')
  end
  function self:Step()
   if self.Dead or not self.Enabled then return end
   local char=ctx.Character();local root=ctx.Root()
-  if not char or not root or not char.Parent or not root.Parent then setStatus('Waiting for living character');return end
+  if not char or not root or not char.Parent or not root.Parent then stopMoving();setStatus('Waiting for living character');return end
   local hum=char:FindFirstChildOfClass('Humanoid')
-  if not hum or hum.Health<=0 then setStatus('Waiting for living character');return end
+  if not hum or hum.Health<=0 then stopMoving();setStatus('Waiting for living character');return end
+  if char:GetAttribute('Hiding') then stopMoving();setStatus('Hiding confirmed - exit manually; watch Ambush rebounds and Hide');return end
   local threat,dist=ctx.Threat(root)
-  if not threat then setStatus('Watching threats - stay near a hiding spot');return end
-  if char:GetAttribute('Hiding') then setStatus('Hiding observed - manage exit and Ambush rebounds manually');return end
-  if not dist then setStatus('Threat detected, distance unknown - hide manually');return end
-  if dist>90 then setStatus('Threat detected - approaching; stay near a hiding spot');return end
-  local now=ctx.Clock();if now<self.NextAttempt then return end
-  self.NextAttempt=now+2
-  local closet,d=ctx.Spot(12)
-  if not closet then setStatus('Threat nearby - no nearby hiding spot; hide manually');return end
+  if not threat or (dist and dist>120) then stopMoving();setStatus('Auto Hide watching for threats');return end
+  local closet=ctx.Spot(70)
+  if not closet then stopMoving();setStatus('Threat detected - no free hiding spot nearby; hide manually');return end
   local prompt=closet:FindFirstChild('HidePrompt',true) or closet:FindFirstChildWhichIsA('ProximityPrompt',true)
-  if not prompt or not prompt.Enabled or not prompt.Parent then setStatus('No usable hiding prompt; hide manually');return end
-  -- Use original server-defined proximity, never alter range, position, or Hiding state.
-  if not d or d>math.min(12,prompt.MaxActivationDistance) then setStatus('Move closer to the hiding spot and hide manually');return end
-  local ok=ctx.Prompt(prompt)
-  setStatus(ok and 'Hide requested - waiting for Hiding state; not confirmed' or 'Hide request failed; hide manually')
+  if not prompt or not prompt.Enabled or not prompt.Parent then stopMoving();setStatus('Hiding prompt unavailable; hide manually');return end
+  local pos=ctx.Position(prompt.Parent) or ctx.Position(closet)
+  if not pos then stopMoving();setStatus('Cannot locate hiding spot; hide manually');return end
+  local distance=(root.Position-pos).Magnitude
+  local now=ctx.Clock()
+  if distance<=math.max(1,prompt.MaxActivationDistance-0.5) then
+   stopMoving()
+   if now<self.NextAttempt then return end
+   self.NextAttempt=now+1.5
+   local ok=ctx.Prompt(prompt)
+   setStatus(ok and 'Hide requested - waiting for confirmation' or 'Hide request failed; hide manually')
+  else
+   if now>=self.NextMove then
+    self.NextMove=now+0.7
+    hum:MoveTo(pos);self.Moving=true
+   end
+   setStatus('Moving to nearby hiding spot - hide manually if blocked')
+  end
  end
- function self:Destroy() self.Enabled=false;self.Dead=true end
+ function self:Destroy() self.Enabled=false;stopMoving();self.Dead=true end
  return self
 end
 
  end)()({
-  Character=GetChar,Root=GetHRP,Clock=os.clock,Spot=GetNearestHidingSpot,Prompt=AttemptHidePrompt,
+  Character=GetChar,Root=GetHRP,Clock=os.clock,Spot=GetNearestHidingSpot,Prompt=AttemptHidePrompt,Position=GetObjPos,
   Threat=function(root)
    local best,bestDist
    for obj,info in pairs(S.ActiveEntities) do
@@ -106800,8 +106504,6 @@ end
 	-- NEXUS ANTI-MONSTER SUITE (local touch assistance; not damage immunity on Rush/Ambush/Figure/Seek/A60/A120)
 	--==========================================================================
 	local NexusAntiEntityDefs = {
-		AntiRush    = { "RushMoving", "GlitchRush", "BackdoorRush" },
-		AntiAmbush  = { "AmbushMoving", "GlitchAmbush" },
 		AntiFigure  = { "FigureRig", "FigureRagdoll" },
 		AntiSeek    = { "SeekMoving", "Seek_Arm" },
 		AntiA60     = { "A60" },
@@ -106875,32 +106577,6 @@ end
 				end
 			end
 		end
-		if Toggles.AntiArchivesEntities and Toggles.AntiArchivesEntities.Value then
-			nexusProtectNamed(NexusArchivesNames)
-		end
-		if Toggles.AntiStairwellEntities and Toggles.AntiStairwellEntities.Value then
-			nexusProtectNamed(NexusStairwellNames)
-		end
-
-		-- Anti ALL Entities master: NoTouch everything tracked + local touch assistance while a Danger entity lives
-		if Toggles.AntiAllEntities and Toggles.AntiAllEntities.Value then
-			for obj, info in pairs(S.ActiveEntities) do
-				if obj.Parent then
-					ApplyModelTouch(obj, true)
-					if info.Danger then shouldProtect = true end
-				end
-			end
-			local cam = workspace.CurrentCamera
-			if cam then
-				for _, child in ipairs(cam:GetChildren()) do
-					local info = Catalog.Entities[child.Name]
-					if info then
-						ApplyModelTouch(child, true)
-						if info.Danger then shouldProtect = true end
-					end
-				end
-			end
-		end
 
 		if shouldProtect then
 			for toggleName, names in pairs(NexusAntiEntityDefs) do
@@ -106959,14 +106635,6 @@ end
 
 		-- Hide assist uses the independently tracked threat set, including rebounds.
 
-		-- Floor antis: apply the MOMENT the entity spawns (event-driven — zero tick cost)
-		if NexusArchivesNames[obj.Name] and Toggles.AntiArchivesEntities and Toggles.AntiArchivesEntities.Value then
-			ApplyModelTouch(obj, true)
-		end
-		if NexusStairwellNames[obj.Name] and Toggles.AntiStairwellEntities and Toggles.AntiStairwellEntities.Value then
-			ApplyModelTouch(obj, true)
-		end
-
 		-- Apply relevant anti-entity hitbox protections immediately on spawn
 		local n = obj.Name
 		if n == "Snare" and Toggles.AntiSnare and Toggles.AntiSnare.Value then
@@ -106979,12 +106647,6 @@ end
 			ApplyModelTouch(obj, true)
 		elseif (n == "Groundskeeper" or n == "Monument" or n == "MonumentEntity" or n == "Bramble")
 			and Toggles.AntiOutdoorsHitbox and Toggles.AntiOutdoorsHitbox.Value then
-			ApplyModelTouch(obj, true)
-		elseif NexusArchivesNames[n]
-			and Toggles.AntiArchivesEntities and Toggles.AntiArchivesEntities.Value then
-			ApplyModelTouch(obj, true)
-		elseif NexusStairwellNames[n]
-			and Toggles.AntiStairwellEntities and Toggles.AntiStairwellEntities.Value then
 			ApplyModelTouch(obj, true)
 		elseif n == "JeffTheKiller" and Toggles.AntiJeff and Toggles.AntiJeff.Value then
 			task.spawn(function()
@@ -107145,17 +106807,6 @@ end
 		end,
 	})
 	MoveBox:AddDivider()
-
-	MoveBox:AddToggle("Godmode", {
-  Text="God Mode (Position Spoof, Experimental)",Default=false,Risky=true,
-  Tooltip="Observed position-spoof attempt: root dropped -2.346 once outside Fools/OldHotel, colliders placed 2.328 above root, silent Crouch. May lag back, sink or fail. Immunity unverified.",
-  Callback=function(value)
-   if S.Unloaded then return end
-   S.GodMode:SetEnabled(value)
-   if value and S.GodMode.Enabled then Notify("God Mode spoof requested. Check status; sinking or survival is not verified.",5) end
-  end,
- }):AddKeyPicker("GodmodeKeybind", {Default="G",SyncToggleState=true,Mode="Toggle",Text="God Mode"})
- S.EntityControlLabels.Godmode=MoveBox:AddLabel(S.GodMode.Status,true)
 
 	local function DestroyManiForce()
 		if S.ManiVel then pcall(S.ManiVel.Destroy, S.ManiVel); S.ManiVel = nil end
@@ -107458,6 +107109,8 @@ end
 	--==========================================================================
 	local EntHotelBox = Tabs.Entities:AddLeftGroupbox("Hotel & Core Immunity")
 	local EntSubBox   = Tabs.Entities:AddRightGroupbox("Mines, Backdoor, Rooms, Outdoors, Archives & Stairwell")
+	EntHotelBox:AddLabel("Experimental controls: protection is not verified.", true)
+	EntSubBox:AddLabel("Experimental controls: protection is not verified.", true)
 
 	-- Safe remote swap helper (tracks originals for 100% clean Unload!)
 	local function SwapRemoteWithDummy(realName, dummyName, enabled)
@@ -107490,21 +107143,6 @@ end
 		end
 	end
 
-	EntHotelBox:AddToggle("AntiAllEntities", {
-		Text     = "Anti ALL Entities (local touch assistance; not damage immunity)",
-		Default  = false,
-		Callback = function() task.defer(NexusUpdateMonsterAnti) end,
-	})
-	EntHotelBox:AddToggle("AntiRush", {
-		Text     = "Anti Rush (local touch assistance; not damage immunity)",
-		Default  = false,
-		Callback = function() task.defer(NexusUpdateMonsterAnti) end,
-	})
-	EntHotelBox:AddToggle("AntiAmbush", {
-		Text     = "Anti Ambush (local touch assistance; not damage immunity)",
-		Default  = false,
-		Callback = function() task.defer(NexusUpdateMonsterAnti) end,
-	})
 	EntHotelBox:AddToggle("AntiFigure", {
 		Text     = "Anti Figure Damage (NoTouch)",
 		Default  = false,
@@ -107578,8 +107216,8 @@ end
 		Default = false,
 	})
 	EntHotelBox:AddToggle("AutoHideDanger", {
-  Text="Hide Assist: Rush / Ambush (Experimental)",Default=false,
-  Tooltip="Attempts nearby hiding prompt; no teleport or automatic exit. Watch Hide and Ambush rebounds. Not immunity.",
+  Text="Auto Hide: Rush / Ambush & compatible threats (Experimental)",Default=false,
+  Tooltip="Moves to a nearby free hiding spot and attempts to enter. No teleport or automatic exit. May fail: watch the status and hide manually if needed.",
   Callback=function(value) S.HideAssist:SetEnabled(value) end,
  })
  S.EntityControlLabels.HideAssist=EntHotelBox:AddLabel(S.HideAssist.Status,true)
@@ -107672,40 +107310,6 @@ end
 					ApplyModelTouch(obj, v)
 				end
 			end
-		end,
-	})
-	EntSubBox:AddToggle("AntiArchivesEntities", {
-		Text     = "Anti ALL Archives Entities (Godmode & NoTouch)",
-		Default  = false,
-		Callback = function(v)
-			for _, obj in ipairs(RoomDescendants()) do
-				if NexusArchivesNames[obj.Name] then
-					ApplyModelTouch(obj, v)
-				end
-			end
-			for _, obj in ipairs(workspace:GetChildren()) do
-				if NexusArchivesNames[obj.Name] then
-					ApplyModelTouch(obj, v)
-				end
-			end
-			task.defer(NexusUpdateMonsterAnti)
-		end,
-	})
-	EntSubBox:AddToggle("AntiStairwellEntities", {
-		Text     = "Anti ALL Stairwell Entities (Godmode & NoTouch)",
-		Default  = false,
-		Callback = function(v)
-			for _, obj in ipairs(RoomDescendants()) do
-				if NexusStairwellNames[obj.Name] then
-					ApplyModelTouch(obj, v)
-				end
-			end
-			for _, obj in ipairs(workspace:GetChildren()) do
-				if NexusStairwellNames[obj.Name] then
-					ApplyModelTouch(obj, v)
-				end
-			end
-			task.defer(NexusUpdateMonsterAnti)
 		end,
 	})
 	EntSubBox:AddToggle("AntiElectricWater", {
@@ -108135,26 +107739,7 @@ end
 			end
 		end,
 	})
-	HotelBox:AddToggle("DeleteSeekFE", {
-  Text="Seek Trigger Touch Block (Local Only)",Default=false,Risky=true,
-  Callback=function(value)
-   if S.Unloaded then return end
-   S.EntityControls:SetSeek(value)
-   if value then Notify("Local Seek trigger touch block only. Server-triggered chases can still start; this is not FE deletion.",5) end
-  end,
- })
- S.EntityControlLabels.Seek=HotelBox:AddLabel(S.EntityControls.Status.Seek,true)
- HotelBox:AddToggle("DeleteFigureFE", {
-  Text="Figure Move Attempt (Ownership Required)",Default=false,Risky=true,
-  Callback=function(value)
-   if S.Unloaded then return end
-   if not S.EntityControls:SetFigure(value) and value then
-    Notify("Unsupported executor",4)
-    if Toggles.DeleteFigureFE then Toggles.DeleteFigureFE:SetValue(false) end
-   elseif value then Notify("Best-effort owned physics move only; server deletion is not verified.",5) end
-  end,
- })
- S.EntityControlLabels.Figure=HotelBox:AddLabel(S.EntityControls.Status.Figure,true)
+	-- Removed nonfunctional Seek and Figure deletion controls.
 
 	-- Floor 2: The Mines (FIXED Anchor Solver + FIXED Auto Minecart Steer!)
 	MinesBox:AddToggle("AutoAnchorSolver", {
@@ -108292,40 +107877,6 @@ end
 			end
 		end,
 	})
-
-	--==========================================================================
-	-- ANTI-ENTITY TOGGLES: PENDING FIXES
-	-- These protections did not hold in live DOORS tests. They stay visible for
-	-- reference but are locked (not clickable) until a real fix is verified.
-	--==========================================================================
-	-- PENDING_ENTITY_FIXES_BEGIN
-	local NexusPendingEntityFixes = {
-		"AntiAllEntities", "AntiRush", "AntiAmbush", "AntiFigure", "AntiSeek", "AntiScreech",
-		"AntiHalt", "AntiDupe", "AntiDread", "AntiSnare", "FigureHearing",
-		"AntiA60", "AntiA120", "AntiA90", "AntiVacuum", "AntiGiggle", "AntiGloomEgg",
-		"AntiGrumble", "AntiSurge", "AntiOutdoorsHitbox", "AntiArchivesEntities",
-		"AntiStairwellEntities", "AntiElectricWater", "AntiJamming",
-		"AutoHideDanger", "InfCrucifix",
-		"AntiSeekFlood", "AntiLava", "AntiWall", "AntiBanana", "AntiJeff",
-	}
-	local NexusPendingSuffix = '  <font color="#ff3b3b"><b>PENDING FIXES</b></font>'
-	local function NexusMarkPendingEntityFix(id)
-		local tog = Toggles[id]
-		if not tog then return false end
-		pcall(function()
-			if typeof(tog.SetDisabled) == "function" then tog:SetDisabled(true) else tog.Disabled = true end
-			if tog.Disabled ~= true then tog.Disabled = true end
-		end)
-		pcall(function()
-			if typeof(tog.Text) == "string" and not tog.Text:find("PENDING FIXES", 1, true) then
-				if typeof(tog.SetText) == "function" then tog:SetText(tog.Text .. NexusPendingSuffix)
-				else tog.Text = tog.Text .. NexusPendingSuffix end
-			end
-		end)
-		return true
-	end
-	for _, id in ipairs(NexusPendingEntityFixes) do NexusMarkPendingEntityFix(id) end
-	-- PENDING_ENTITY_FIXES_END
 
 	--==========================================================================
 	-- INITIAL WORKSPACE SEEDING (Single Pass — Zero Redundant Loops!)
@@ -108487,15 +108038,6 @@ end
   end))
  end
  -- HIDE_ASSIST_HEARTBEAT_END
- -- GODMODE_PHYSICS_BEGIN
- TrackConn(RunService.PreSimulation:Connect(function()
-  if S.Unloaded then return end
-  S.GodMode:PhysicsStep()
- end))
- -- GODMODE_PHYSICS_END
- TrackConn(LocalPlayer.CharacterRemoving:Connect(function(char)
-  if not S.Unloaded then S.GodMode:CharacterRemoving(char) end
- end))
 	-- Respawn / CharacterAdded re-sync
 	TrackConn(LocalPlayer.CharacterAdded:Connect(function(char)
 		task.wait(1.2)
@@ -108612,10 +108154,6 @@ end
 		if timers.SpeedByp >= 0.12 then
 			timers.SpeedByp = 0
 			local crouchRemote = RemotesFolder and RemotesFolder:FindFirstChild("Crouch")
-   if S.GodMode.Active and S.GodMode.Active.Mode=="Modern" then
-    local modernRemotes=ReplicatedStorage:FindFirstChild("RemotesFolder")
-    crouchRemote=(modernRemotes and modernRemotes:FindFirstChild("Crouch")) or crouchRemote
-   end
 			if crouchRemote then
 				if Toggles.SpeedBypass and Toggles.SpeedBypass.Value then
 					pcall(function() crouchRemote:FireServer(true, true) end)
@@ -109062,7 +108600,6 @@ end
 
 		-- 18. Infinite Crucifix (throttled 0.08s)
 		if Toggles.InfCrucifix and Toggles.InfCrucifix.Value
-			and not (Toggles.Godmode and Toggles.Godmode.Value)
 			and timers.Crucifix >= 0.08 and char and hrp then
 			timers.Crucifix = 0
 			local tool = char:FindFirstChild("Crucifix")
@@ -109154,7 +108691,6 @@ end
   S.Unloaded = true
   S.ResetActive = false
   if S.HideAssist then S.HideAssist:Destroy() end
-  if S.GodMode then S.GodMode:Destroy() end
   if S.EntityControls then S.EntityControls:Destroy() end
   for _,connection in ipairs(S.RoomConnections or {}) do pcall(connection.Disconnect,connection) end
   table.clear(S.RoomConnections or {})
@@ -127719,7 +127255,8 @@ conn = UserInputService.InputBegan:Connect(function(input, gpe)
 	local hit = mouse.Hit
 	if not hit then return end
 	local target = mouse.Target
-	if target and target:IsDescendantOf(char) then return end
+	-- Do not teleport to the mouse's arbitrary sky/empty-space hit point.
+	if not target or target:IsDescendantOf(char) then return end
 	pcall(function()
 		root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3.2, 0))
 	end)
@@ -228418,8 +227955,10 @@ Builtins.Fly = function()
 			rt.FlyAO = nil
 		end
         if rt.FlyOwnAttachment then rt.FlyOwnAttachment:Destroy();rt.FlyOwnAttachment=nil end
-		if humanoid then
-			pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+		local oldHumanoid = rt.FlyHumanoid
+		rt.FlyHumanoid = nil
+		if oldHumanoid and oldHumanoid.Parent then
+			pcall(function() oldHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 		end
 		Apex.Toast("Fly disabled", C.Cyan)
 		return
@@ -228455,16 +227994,24 @@ Builtins.Fly = function()
 		return
 	end
 	rt.FlyOn = true
+	rt.FlyHumanoid = humanoid
 	pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.Physics) end)
 	if rt.FlyConn then pcall(function() rt.FlyConn:Disconnect() end) end
 	rt.FlyConn = RunService.RenderStepped:Connect(function()
 		if not rt.FlyOn then return end
 		local current = LocalPlayer.Character
-		local hum = current and current:FindFirstChildOfClass("Humanoid")
+		if current ~= character or not root.Parent or not humanoid.Parent or humanoid.Health <= 0 then
+			-- Stop the old flight on death/respawn; never move the new character using stale forces.
+			Builtins.Fly()
+			return
+		end
+		local hum = humanoid
 		local cam = workspace.CurrentCamera
-		if not hum or not cam or not (rt.FlyLV and rt.FlyLV.Parent) then return end
+		if not cam or not (rt.FlyLV and rt.FlyLV.Parent) then return end
+		-- MoveDirection is already world-space. Rotating it by the camera a second
+		-- time makes flight travel in the wrong direction as the camera turns.
 		local move = hum.MoveDirection
-		local horizontal = cam.CFrame.LookVector * (-move.Z) + cam.CFrame.RightVector * move.X
+		local horizontal = Vector3.new(move.X, 0, move.Z)
 		local direction = Vector3.zero
 		if horizontal.Magnitude > 0.01 then direction = horizontal.Unit end
 		local vertical = 0
@@ -228521,6 +228068,8 @@ Builtins.Fullbright = function()
 			end
 		end
 	end)
+	-- Capture a fresh baseline next time; games can change lighting between uses.
+	if not rt.Fullbright then rt.LightingBackup = nil end
 	Apex.Toast(rt.Fullbright and "Fullbright enabled" or "Fullbright restored", C.Orange)
 end
 Builtins.AntiAfk = function()
@@ -228587,7 +228136,7 @@ function Apex.BuildRegistry()
 		{Id = "game.rivals.legit", Name = "RIVALS LEGIT", Sub = "NEXUS AIM CORE · auto config · silent/ESP · 46 skins", Color = C.Cyan, Category = "Games", SourceIndex = 2, Places = {17625359962}, Universe = 6035872082, GameName = "Rivals", Tags = {"FPS", "Legit", "Aimbot", "Ultra ESP", "Skin Search"}},
 		{Id = "game.rivals.ultrarage", Name = "Nx ultra rage", Sub = "AIM CORE · Rage Bot burst · team check · FLY", Color = C.Orange, Category = "Games", SourceIndex = 4, Places = {17625359962}, Universe = 6035872082, GameName = "Rivals", Tags = {"FPS", "UltraRage", "Rage Bot", "Hitbox Silent", "Skin Engine v8"}},
 		{Id = "game.mm2", Name = "MM2", Sub = "MM2 3.2 · simple skin preview · fly · drop ESP", Color = C.Purple, Category = "Games", SourceIndex = 5, Places = {142823291}, Universe = 66654135, GameName = "Murder Mystery 2", Tags = {"ESP", "Farm", "Nexus GUI", "Auto Config"}},
-		{Id = "game.doors", Name = "DOORS", Sub = "DOORS 5.7 · anti-entity PENDING FIXES · ESP", Color = C.Green, Category = "Games", SourceIndex = 6, Places = {6516141723, 6839171747, 2440500124}, Universe = 2440500124, GameName = "DOORS", Tags = {"Horror", "ESP", "Nexus GUI", "Auto Config"}},
+		{Id = "game.doors", Name = "DOORS", Sub = "DOORS 5.7 · Auto Hide experimental · ESP", Color = C.Green, Category = "Games", SourceIndex = 6, Places = {6516141723, 6839171747, 2440500124}, Universe = 2440500124, GameName = "DOORS", Tags = {"Horror", "ESP", "Nexus GUI", "Auto Config"}},
 		{Id = "game.brookhaven", Name = "BROOKHAVEN", Sub = "Brookhaven RP · 5 tabs · Troll + Vehicle + Server", Color = C.Amber, Category = "Games", SourceIndex = 7, Places = {4924922222}, Universe = 1686885941, GameName = "Brookhaven RP", Tags = {"Roleplay", "Tools"}},
 		{Id = "game.nds", Name = "NDS SURVIVAL", Sub = "NEXUS NDS · emote fling + survival · offline", Color = C.Amber, Category = "Games", SourceIndex = 3, Places = {189707}, Universe = 65241, GameName = "Natural Disaster Survival", Tags = {"Survival", "Embedded"}},
 		{Id = "game.bloxfruits", Name = "BLOX FRUITS", Sub = "Blox Fruits · travel fix · emotes · speed/energy · vendors", Color = C.Purple, Category = "Games", SourceIndex = 8, Places = {2753915549, 4442272183, 7449423635}, Universe = 994732206, GameName = "Blox Fruits", Tags = {"Farm", "ESP", "Nexus GUI", "Auto Config"}},
@@ -228649,19 +228198,23 @@ function Apex.BuildRegistry()
 		btn.Parent = frame
         Apex.Runtime.TouchFlingGui=sg
 		local on = false
-        sg.Destroying:Connect(function() on=false end)
-		local function flingLoop()
+        local generation = 0
+        sg.Destroying:Connect(function() on=false; generation+=1 end)
+		local function flingLoop(myGeneration)
 			local vel, movel = nil, 0.1
-			while on do
+			while on and generation == myGeneration do
 				RunService.Heartbeat:Wait()
+				if not on or generation ~= myGeneration then break end
 				local c = LocalPlayer.Character
 				local hrp = c and c:FindFirstChild("HumanoidRootPart")
 				if hrp then
 					vel = hrp.Velocity
 					hrp.Velocity = vel * 10000 + Vector3.new(0, 10000, 0)
 					RunService.RenderStepped:Wait()
-					hrp.Velocity = vel
+					if hrp.Parent then hrp.Velocity = vel end
+					if not on or generation ~= myGeneration then break end
 					RunService.Stepped:Wait()
+					if not on or generation ~= myGeneration or not hrp.Parent then break end
 					hrp.Velocity = vel + Vector3.new(0, movel, 0)
 					movel = -movel
 				end
@@ -228669,9 +228222,10 @@ function Apex.BuildRegistry()
 		end
 		btn.MouseButton1Click:Connect(function()
 			on = not on
+            generation += 1
 			btn.Text = on and "ON" or "OFF"
 			btn.BackgroundColor3 = on and Color3.fromRGB(70, 220, 100) or Color3.fromRGB(255, 255, 255)
-			if on then task.spawn(flingLoop) end
+			if on then task.spawn(flingLoop, generation) end
 		end)
 		close.MouseButton1Click:Connect(function()
 			on = false
