@@ -119785,7 +119785,7 @@ local WebBtn = New("TextButton", {
     Size = UDim2.new(0, 158, 0, 24),
     Position = UDim2.new(0, 240, 0.5, -12),
     BackgroundColor3 = C.panel2,
-    Text = "nexusxyz.carrd.co",
+    Text = "nxpremium.github.io",
     TextColor3 = theme().accent,
     TextSize = 11,
     Font = Enum.Font.Code,
@@ -119806,12 +119806,12 @@ WebBtn.MouseLeave:Connect(function()
     WebStroke.Transparency = 0.5
 end)
 WebBtn.MouseButton1Click:Connect(function()
-    local ok = copyText("nexusxyz.carrd.co")
+    local ok = copyText("nxpremium.github.io")
     WebBtn.Text = ok and "copied!" or "copy failed"
     WebBtn.TextColor3 = ok and C.ok or C.err
     task.delay(1.2, function()
         if WebBtn.Parent then
-            WebBtn.Text = "nexusxyz.carrd.co"
+            WebBtn.Text = "nxpremium.github.io"
             WebBtn.TextColor3 = theme().accent
         end
     end)
@@ -123298,11 +123298,11 @@ register("creatorid", "server", "Copy game creator id", function()
 end, { "setcreatorid" })
 
 register("website", "server", "Copy website", function()
-    if copyText("nexusxyz.carrd.co") then logOk("Copied nexusxyz.carrd.co")
-    else log("nexusxyz.carrd.co") end
+    if copyText("nxpremium.github.io") then logOk("Copied nxpremium.github.io")
+    else log("nxpremium.github.io") end
 end, { "site" })
 register("discord", "server", "Copy discord invite", function()
-    if copyText("discord.gg/nexus") then logOk("Copied discord.gg/nexus") end
+    if copyText("https://discord.gg/PAZwjkCdH") then logOk("Copied https://discord.gg/PAZwjkCdH") end
 end)
 
 register("notify", "server", "Test toast <text...>", function(args)
@@ -124283,7 +124283,7 @@ register("about", "util", "About Nexus Admin", function()
     log("─── Nexus Admin ───")
     log("Version: 2.1 full redesign")
     log("Commands: " .. #CommandOrder)
-    log("Site: nexusxyz.carrd.co")
+    log("Site: nxpremium.github.io")
     log("Keys: Insert toggle · Tab complete · ↑↓ history", "dim")
 end)
 
@@ -228307,7 +228307,7 @@ return function(ctx)
  local frame=make('Frame',{Name='EgorFrame',Size=UDim2.new(0,300,0,380),Position=UDim2.new(0.5,-150,0.5,-190),BackgroundColor3=Color3.fromRGB(28,28,30),Active=true,Draggable=true},gui)
  corner(frame,12)
  make('UIStroke',{Color=Color3.fromRGB(60,60,60),Transparency=0.5},frame)
- make('TextLabel',{Name='Title',Size=UDim2.new(1,-20,0,18),Position=UDim2.new(0,10,0,6),BackgroundTransparency=1,Text='Web:nexusxyz.carrd.co',Font=Enum.Font.Gotham,TextSize=12,TextColor3=Color3.fromRGB(200,200,200)},frame)
+ make('TextLabel',{Name='Title',Size=UDim2.new(1,-20,0,18),Position=UDim2.new(0,10,0,6),BackgroundTransparency=1,Text='Web:nxpremium.github.io',Font=Enum.Font.Gotham,TextSize=12,TextColor3=Color3.fromRGB(200,200,200)},frame)
  local close=make('TextButton',{Name='Close',Size=UDim2.new(0,24,0,24),Position=UDim2.new(1,-30,0,6),Text='X',Font=Enum.Font.GothamBold,TextSize=14,TextColor3=Color3.new(1,1,1),BackgroundColor3=frame.BackgroundColor3},frame)
  corner(close,6)
  local function button(name,label,y)
