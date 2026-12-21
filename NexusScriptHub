@@ -6,6 +6,25 @@ local source = [============[
 	
 local __ApexEnv = (getgenv and getgenv()) or _G
 __ApexEnv.APEX_SHARED = {}
+if __ApexEnv.ApexExecutor == nil then
+ local _m = {}
+ local function _r(n, ok) if not ok then table.insert(_m, n) end end
+ _r('loadstring', type(loadstring) == 'function')
+ _r('writefile/readfile', type(writefile) == 'function' and type(readfile) == 'function')
+ _r('queue_on_teleport', type(queue_on_teleport) == 'function' or type(queueonteleport) == 'function')
+ _r('setclipboard', type(setclipboard) == 'function' or type(toclipboard) == 'function')
+ _r('VirtualInputManager', select(1, pcall(function() return game:GetService('VirtualInputManager') end)))
+ _r('TweenService', select(1, pcall(function() return game:GetService('TweenService') end)))
+ local function _execName()
+  if type(identifyexecutor) == 'function' then local _ok, _name = pcall(identifyexecutor); if _ok and type(_name) == 'string' and _name ~= '' then return _name end end
+  if type(getexecutorname) == 'function' then local _ok, _name = pcall(getexecutorname); if _ok and type(_name) == 'string' and _name ~= '' then return _name end end
+  if type(getexecutorversion) == 'function' then local _ok, _v = pcall(getexecutorversion); if _ok and type(_v) == 'string' and _v ~= '' then return 'Executor ' .. _v end end
+  if type(syn) == 'table' then return 'Synapse' end
+  return 'Unknown'
+ end
+ __ApexEnv.ApexExecutor = { Supported = type(loadstring) == 'function', Missing = _m, Name = _execName(), At = os.clock() }
+end
+if __ApexEnv.ApexHubDestroy then pcall(__ApexEnv.ApexHubDestroy) end
 
 -- 1. Shared Nexus Classic UI Library (used by TSB & DOORS)
 do
@@ -92360,14 +92379,22 @@ local miniRage = {enabled=false, mode="Orbit", distance=4, height=6, speed=3, ta
 function toggleRageMode(state)
     if state == nil then miniRage.enabled = not miniRage.enabled else miniRage.enabled = state == true end
     miniRage.target = nil
-    miniRage.nextFind = 0
+    miniRage.nextFind, miniRage.nextShot, miniRage.nextStep = 0, 0, 0
     rageModeEnabled = false
-    if not miniRage.enabled then
-        local char = k.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.AutoRotate = true end
-    end
-    print("[Ultra Rage] Simple attack: " .. (miniRage.enabled and "ON" or "OFF"))
+    -- Auto-weapon cycle: while Rage Bot is on, empty ammo advances to the next slot (1 -> 2 -> 3 -> refill).
+    pcall(function()
+        local ar = getgenv and getgenv().NexusArsenal
+        if type(ar) == "table" then
+            if miniRage.enabled and type(ar.Start) == "function" then ar.Start() elseif type(ar.Stop) == "function" then ar.Stop() end
+        end
+    end)
+    print("[Ultra Rage] Head attack: " .. (miniRage.enabled and "ON" or "OFF"))
+end
+local function miniHead(player)
+    if not player or player == k or not player.Parent or not isPlayerAlive(player) then return nil end
+    local char = player.Character
+    local head = char and (char:FindFirstChild("HitboxHead") or char:FindFirstChild("Head"))
+    return head and head:IsA("BasePart") and head or nil
 end
 local miniConnection = RunService.Heartbeat:Connect(function()
     if __nexusRivalsUnloaded or not miniRage.enabled then return end
@@ -92379,20 +92406,22 @@ local miniConnection = RunService.Heartbeat:Connect(function()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     if not root or not hum or hum.Health <= 0 then miniRage.target=nil; return end
-    local target = miniRage.target
-    if not target or not target.Parent or not isPlayerAlive(target) or not target.Character or not target.Character:FindFirstChild("HumanoidRootPart") then
-        target=nil; miniRage.target=nil
+    if not miniHead(miniRage.target) then
+        miniRage.target = nil
         if now >= miniRage.nextFind then
             miniRage.nextFind = now + 0.4
+            local bestDistance = math.huge
             for _, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= k and isPlayerAlive(plr) and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                    target=plr; miniRage.target=plr; break
+                local head = miniHead(plr)
+                if head then
+                    local dist = (head.Position - root.Position).Magnitude
+                    if dist < bestDistance then bestDistance = dist; miniRage.target = plr end
                 end
             end
         end
     end
-    if not target then return end
-    local other = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+    local target = miniRage.target
+    local other = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
     if not other then return end
     local pos = other.Position
     local offset
@@ -92409,19 +92438,32 @@ local miniConnection = RunService.Heartbeat:Connect(function()
     root.CFrame = CFrame.lookAt(destination, pos, up)
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
-    local camera = workspace.CurrentCamera
-    if camera then camera.CFrame = CFrame.lookAt(camera.CFrame.Position, pos) end
-    if now >= miniRage.nextShot and __nexusWindowFocused and not UserInputService:GetFocusedTextBox() then
-        miniRage.nextShot = now + 0.15
-        pcall(function()
-            if type(mouse1click) == "function" then mouse1click() else
-                local tool=char:FindFirstChildOfClass("Tool")
-                if tool then tool:Activate() end
-            end
-        end)
-    end
 end)
 table.insert(__nexusRivalsExtraConns, miniConnection)
+-- Aim after the normal camera and third-person updates, then request one shot.
+-- This changes the camera only; the server still decides hit registration.
+RunService:BindToRenderStep("NexusMiniRageHeadAim", Enum.RenderPriority.Camera.Value + 10, function()
+    if __nexusRivalsUnloaded or not miniRage.enabled or not __nexusWindowFocused or UserInputService:GetFocusedTextBox() then return end
+    local char = k.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local head = miniHead(miniRage.target)
+    local camera = workspace.CurrentCamera
+    if not hum or hum.Health <= 0 or not head or not camera then return end
+    local origin, destination = camera.CFrame.Position, head.Position
+    if (destination - origin).Magnitude < 0.01 then return end
+    camera.CFrame = CFrame.lookAt(origin, destination)
+    local now = os.clock()
+    if now < miniRage.nextShot then return end
+    miniRage.nextShot = now + 0.15
+    pcall(function()
+        if type(mouse1click) == "function" then
+            mouse1click()
+        else
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then tool:Activate() end
+        end
+    end)
+end)
 
 local function reapplyRageAfterSpawn(character)
 	task.defer(function()
@@ -93170,6 +93212,7 @@ end)
 				if ammo == nil or ammo > 0 then
 					if W.Equip(idx) then
 						W.Switches = (W.Switches or 0) + 1
+						W.ShotsSinceSlot = 0; W.SlotSince = clock()
 						return true
 					end
 				end
@@ -93182,6 +93225,9 @@ end)
 		W.Active = true
 		W.Switches, W.Refills, W.SpaceRuns = 0, 0, 0
 		W.NextScan, W.NextSpace = 0, 0
+		W.ShotsSinceSlot, W.SlotSince, W.LastShotAt = 0, clock(), nil
+		W.RivalsSlot, W.Slot3At = 1, nil
+		if W._trackedConn then pcall(function() W._trackedConn:Disconnect() end); W._trackedConn = nil; W._trackedTool = nil end
 		W.LastGround = nil
 		W.Scan()
 		W.Index = 1
@@ -93192,6 +93238,7 @@ end)
 	function W.Stop()
 		W.Active = false
 		W.Busy = false
+		if W._trackedConn then pcall(function() W._trackedConn:Disconnect() end); W._trackedConn = nil; W._trackedTool = nil end
 	end
 
 	-- v6.2 · RIVALS HUD Ammo reader (0 require, reads PlayerGui Reserve/Ammo cleanly!)
@@ -93204,25 +93251,65 @@ end)
 		end)
 	end
 
-	local function readRivalsHudAmmo()
-		local pg = plr:FindFirstChild("PlayerGui")
-		if not pg then return nil end
-		local ok, val = pcall(function()
-			for _, v in ipairs(pg:GetDescendants()) do
-				if v:IsA("Frame") and v.Visible then
-					local reserve = v:FindFirstChild("Reserve")
-					if reserve and v:FindFirstChild("Icon") and v:FindFirstChild("ItemName") then
-						local ammoLbl = reserve:FindFirstChild("Ammo")
-						if ammoLbl and ammoLbl:IsA("TextLabel") then
-							return tonumber(tostring(ammoLbl.Text):match("%d+"))
-						end
-					end
-				end
-			end
-			return nil
-		end)
-		return ok and val or nil
-	end
+    local _hudCache = nil
+    local function _hudVisible(obj)
+        local o = obj
+        while o do
+            if o:IsA("GuiObject") and not o.Visible then return false end
+            if o.Name == "PlayerGui" then return true end
+            o = o.Parent
+        end
+        return false
+    end
+    local function readRivalsHudAmmo()
+        local pg = plr:FindFirstChild("PlayerGui")
+        if not pg then return nil end
+        if _hudCache and _hudCache.Parent and _hudVisible(_hudCache) then
+            local ok0, val0 = pcall(function() return tonumber(tostring(_hudCache.Text):match("%d+")) end)
+            if ok0 and val0 ~= nil then return val0 end
+            _hudCache = nil
+        end
+        local ok, val = pcall(function()
+            local function ammoFromFrame(f, needItem)
+                if not f.Visible then return nil end
+                if needItem and not f:FindFirstChild("ItemName") then return nil end
+                local reserve = f:FindFirstChild("Reserve")
+                if reserve then
+                    local lbl = reserve:FindFirstChild("Ammo")
+                    if not lbl then lbl = reserve:FindFirstChildWhichIsA("TextLabel") end
+                    if lbl and lbl:IsA("TextLabel") then
+                        local x = tonumber(tostring(lbl.Text):match("%d+"))
+                        if x ~= nil then _hudCache = lbl; return x end
+                    end
+                end
+                return nil
+            end
+            local descendants = pg:GetDescendants()
+            for _, v in ipairs(descendants) do
+                if v:IsA("Frame") then
+                    local x = ammoFromFrame(v, true)
+                    if x ~= nil then return x end
+                end
+            end
+            for _, v in ipairs(descendants) do
+                if v:IsA("Frame") then
+                    local x = ammoFromFrame(v, false)
+                    if x ~= nil then return x end
+                end
+            end
+            for _, v in ipairs(descendants) do
+                if v:IsA("TextLabel") and v.Visible then
+                    local nm = string.lower(v.Name)
+                    if nm == "ammo" or nm == "mag" or nm == "clip" or nm == "bullets" or nm == "curammo" then
+                        local x = tonumber(tostring(v.Text):match("%d+"))
+                        if x ~= nil and x <= 999 then _hudCache = v; return x end
+                    end
+                end
+            end
+            return nil
+        end)
+        return ok and val or nil
+    end
 
 	W.RivalsSlot = 1
 	W.NextHudSwitch = 0
@@ -93233,6 +93320,18 @@ end)
 		local now = clock()
 		local d = dodge()
 		if d and type(d.IsInLobby) == "function" and d.IsInLobby() then return end
+		-- track shots fired from the held tool (fallback signal if HUD ammo is unreadable)
+		do
+			local ct0 = W.CurrentTool()
+			if ct0 ~= W._trackedTool then
+				if W._trackedConn then pcall(function() W._trackedConn:Disconnect() end); W._trackedConn = nil end
+				W._trackedTool = ct0
+				if ct0 then
+					local okc, conn0 = pcall(function() return ct0.Activated:Connect(function() W.LastShotAt = clock(); W.ShotsSinceSlot = (W.ShotsSinceSlot or 0) + 1 end) end)
+					W._trackedConn = okc and conn0 or nil
+				end
+			end
+		end
 
 		if now >= (W.NextScan or 0) then
 			W.NextScan = now + 0.75
@@ -93246,25 +93345,44 @@ end)
 				W.Equip(W.Index or 1)
 				held = W.CurrentTool()
 			end
-			if not held then return end
-			if not W.Empty(held) then return end
-			if W.Refill(held) and not W.Empty(held) then return end
-			if W.NextWeapon() then return end
-			if now < (W.NextSpace or 0) then return end
-			W.SpaceRefill()
-			return
+			if held and W.AmmoOf(held) ~= nil then
+				if not W.Empty(held) then return end
+				if W.Refill(held) and not W.Empty(held) then return end
+				if W.NextWeapon() then return end
+				if now < (W.NextSpace or 0) then return end
+				W.SpaceRefill()
+				return
+			end
+			-- no readable tool ammo (e.g. Rivals ViewModel): fall through to the HUD path below
 		end
 
 		-- Path B: RIVALS ViewModel HUD Ammo (0 bullets -> swap Primary/Secondary -> Space Safe Reload with R!)
 		local hudAmmo = readRivalsHudAmmo()
+		-- Slot 3 (melee/utility) usually has no ammo HUD: advance on a timer instead of waiting for a 0 read.
+		if W.RivalsSlot == 3 and hudAmmo == nil and W.Slot3At and now - W.Slot3At >= 1.2 then
+			hudAmmo = 0
+		end
+		-- Fallback: HUD ammo unreadable, but shots were fired since equipping this slot.
+		if hudAmmo == nil and (W.RivalsSlot == 1 or W.RivalsSlot == 2) and (W.ShotsSinceSlot or 0) >= 1 and W.SlotSince and now - W.SlotSince >= 4 then
+			hudAmmo = 0
+		end
 		if hudAmmo ~= nil and hudAmmo <= 0 and now >= (W.NextHudSwitch or 0) then
 			W.NextHudSwitch = now + 0.55
 			if W.RivalsSlot == 1 then
 				W.RivalsSlot = 2
 				W.Switches = (W.Switches or 0) + 1
+				W.ShotsSinceSlot = 0; W.SlotSince = now
 				pressKeyCode(Enum.KeyCode.Two)
+			elseif W.RivalsSlot == 2 then
+				W.RivalsSlot = 3
+				W.Slot3At = now
+				W.Switches = (W.Switches or 0) + 1
+				W.ShotsSinceSlot = 0; W.SlotSince = now
+				pressKeyCode(Enum.KeyCode.Three)
 			else
 				W.RivalsSlot = 1
+				W.Slot3At = nil
+				W.ShotsSinceSlot = 0; W.SlotSince = now
 				if now >= (W.NextSpace or 0) then
 					-- Trigger safe space-reload: Dodge holds space + presses R so we reload with 0 damage taken!
 					pressKeyCode(Enum.KeyCode.R)
@@ -93282,11 +93400,11 @@ end)
 	function W.Status()
 		local held = W.CurrentTool()
 		local ammo, max = W.AmmoOf(held)
-		return string.format("weapons %s · slot %d/%d · %s · ammo %s · %d switches · %d refills · %d space runs",
+		return string.format("weapons %s · slot %d/%d · %s · ammo %s · %d switches · %d refills · %d space runs · hud %s",
 			W.Active and "ON" or "OFF", W.Index or 0, #W.List,
 			held and held.Name or "none",
 			ammo and (tostring(ammo) .. (max and ("/" .. tostring(max)) or "")) or "—",
-			W.Switches or 0, W.Refills or 0, W.SpaceRuns or 0)
+			W.Switches or 0, W.Refills or 0, W.SpaceRuns or 0, tostring(readRivalsHudAmmo()))
 	end
 
 	-- driver: 4 Hz is plenty, it keeps the frame budget untouched
@@ -93892,6 +94010,7 @@ local function unexecuteScript()
 	if __nexusRivalsUnloaded then return end
 	restoreUltraSilentShot()
 	__nexusRivalsUnloaded = true
+	RunService:UnbindFromRenderStep("NexusMiniRageHeadAim")
 	pcall(function()
 		for i = #__nexusRivalsExtraConns, 1, -1 do
 			local c = __nexusRivalsExtraConns[i]
@@ -94482,10 +94601,12 @@ Legit.teamBox:AddButton({
 -- ══════════════════════════════════════════════════════════════════════
 -- ULTRA RAGE TAB
 -- ══════════════════════════════════════════════════════════════════════
-Legit.rageBoxL = Legit.rageTab:AddLeftGroupbox("SIMPLE ATTACK")
-Legit.rageBoxL:AddToggle("RageMode", {Text="Direct Attack (Key: P)", Default=false, Callback=function(v) toggleRageMode(v) end})
-Legit.rageBoxL:AddDropdown("SimpleAttackMode", {Values={"Orbit", "Back Shot", "Air Shot"}, Default="Orbit", Text="Attack Mode", Callback=function(v) miniRage.mode=v end})
-Legit.rageBoxL:AddSlider("SimpleAttackDistance", {Text="Distance", Default=4, Min=2, Max=12, Rounding=1, Callback=function(v) miniRage.distance=v end})
+Legit.rageBoxL = Legit.rageTab:AddLeftGroupbox("HEAD ATTACK")
+Legit.rageBoxL:AddLabel("Select a mode, equip a weapon, then press P.")
+Legit.rageBoxL:AddLabel("Targets the nearest valid enemy head.")
+Legit.rageBoxL:AddToggle("RageMode", {Text="Enable Head Attack (P)", Default=false, Callback=function(v) toggleRageMode(v) end})
+Legit.rageBoxL:AddDropdown("SimpleAttackMode", {Values={"Orbit", "Back Shot", "Air Shot"}, Default="Orbit", Text="Movement Mode", Callback=function(v) miniRage.mode=v end})
+Legit.rageBoxL:AddSlider("SimpleAttackDistance", {Text="Orbit / Back Distance", Default=4, Min=2, Max=12, Rounding=1, Callback=function(v) miniRage.distance=v end})
 Legit.rageBoxL:AddSlider("SimpleAttackHeight", {Text="Air Height", Default=6, Min=3, Max=12, Rounding=1, Callback=function(v) miniRage.height=v end})
 Legit.rageBoxL:AddSlider("SimpleOrbitSpeed", {Text="Orbit Speed", Default=3, Min=1, Max=8, Rounding=1, Callback=function(v) miniRage.speed=v end})
 
@@ -119785,7 +119906,7 @@ local WebBtn = New("TextButton", {
     Size = UDim2.new(0, 158, 0, 24),
     Position = UDim2.new(0, 240, 0.5, -12),
     BackgroundColor3 = C.panel2,
-    Text = "nxpremium.github.io",
+    Text = "https://nxpremium.github.io/",
     TextColor3 = theme().accent,
     TextSize = 11,
     Font = Enum.Font.Code,
@@ -119806,12 +119927,12 @@ WebBtn.MouseLeave:Connect(function()
     WebStroke.Transparency = 0.5
 end)
 WebBtn.MouseButton1Click:Connect(function()
-    local ok = copyText("nxpremium.github.io")
+    local ok = copyText("https://nxpremium.github.io/")
     WebBtn.Text = ok and "copied!" or "copy failed"
     WebBtn.TextColor3 = ok and C.ok or C.err
     task.delay(1.2, function()
         if WebBtn.Parent then
-            WebBtn.Text = "nxpremium.github.io"
+            WebBtn.Text = "https://nxpremium.github.io/"
             WebBtn.TextColor3 = theme().accent
         end
     end)
@@ -123298,8 +123419,8 @@ register("creatorid", "server", "Copy game creator id", function()
 end, { "setcreatorid" })
 
 register("website", "server", "Copy website", function()
-    if copyText("nxpremium.github.io") then logOk("Copied nxpremium.github.io")
-    else log("nxpremium.github.io") end
+    if copyText("https://nxpremium.github.io/") then logOk("Copied https://nxpremium.github.io/")
+    else log("https://nxpremium.github.io/") end
 end, { "site" })
 register("discord", "server", "Copy discord invite", function()
     if copyText("https://discord.gg/PAZwjkCdH") then logOk("Copied https://discord.gg/PAZwjkCdH") end
@@ -124283,7 +124404,7 @@ register("about", "util", "About Nexus Admin", function()
     log("─── Nexus Admin ───")
     log("Version: 2.1 full redesign")
     log("Commands: " .. #CommandOrder)
-    log("Site: nxpremium.github.io")
+    log("Site: https://nxpremium.github.io/")
     log("Keys: Insert toggle · Tab complete · ↑↓ history", "dim")
 end)
 
@@ -129881,7 +130002,22 @@ end
 local function setupAnim(button, assetId, speed, weight, loopType, isR15)
 	local Anim = Instance.new("Animation")
 	Anim.AnimationId = "rbxassetid://" .. assetId
-	local track = game.Players.LocalPlayer.Character.Humanoid:LoadAnimation(Anim)
+	local trackAnim = nil
+	local trackOwner = nil
+	local function getTrack()
+		local lp = game.Players.LocalPlayer
+		local char = lp and lp.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local animator = hum and hum:FindFirstChildOfClass("Animator")
+		if not animator then return nil end
+		if trackAnim == nil or trackOwner ~= animator then
+			local ok, t = pcall(function() return animator:LoadAnimation(Anim) end)
+			if not ok or not t then return nil end
+			trackAnim = t
+			trackOwner = animator
+		end
+		return trackAnim
+	end
 	local active = false
 	
 	button.MouseButton1Click:connect(function()
@@ -129894,8 +130030,9 @@ local function setupAnim(button, assetId, speed, weight, loopType, isR15)
 			if loopType == "loop" then
 				task.spawn(function()
 					while active do
-						if not track.IsPlaying then
-							track:Play(.1, 1, speed or 1)
+						local tr = getTrack()
+						if tr and not tr.IsPlaying then
+							tr:Play(.1, 1, speed or 1)
 						end
 						task.wait()
 					end
@@ -129903,17 +130040,19 @@ local function setupAnim(button, assetId, speed, weight, loopType, isR15)
 			elseif loopType == "fastloop" then
 				task.spawn(function()
 					while active do
-						if not track.IsPlaying then
-							track:Play(.5, 1, speed or 1e6)
+						local tr = getTrack()
+						if tr and not tr.IsPlaying then
+							tr:Play(.5, 1, speed or 1e6)
 						end
 						task.wait()
 					end
 				end)
 			else
-				track:Play(.1, weight or 1, speed or 1)
+				local tr = getTrack()
+				if tr then tr:Play(.1, weight or 1, speed or 1) end
 			end
 		else
-			track:Stop()
+			if trackAnim then trackAnim:Stop() end
 			button.BackgroundColor3 = defaultColor
 		end
 	end)
@@ -141031,9 +141170,9 @@ do
     -- Builds the C.s factory; this block keeps the original behavior.
     local function build_s_factory()
         return table.freeze{
-            Medium = Font.new('rbxassetid://12187365364', Enum.FontWeight.Medium, Enum.FontStyle.Normal),
-            SemiBold = Font.new('rbxassetid://12187365364', Enum.FontWeight.SemiBold, Enum.FontStyle.Normal),
-            Bold = Font.new('rbxassetid://12187365364', Enum.FontWeight.Bold, Enum.FontStyle.Normal),
+            Medium = Font.fromEnum(Enum.Font.Code),
+            SemiBold = Font.fromEnum(Enum.Font.Code),
+            Bold = Font.fromEnum(Enum.Font.Code),
         }
     end
 
@@ -141090,7 +141229,7 @@ do
     local function build_DeviceCapabilities_factory()
         local am = C.t()
         local an, aq, ar = am.GuiService, am.UserInputService, {
-            DesignSize = UDim2.fromOffset(960, 660), -- NEXUS v23
+            DesignSize = UDim2.fromOffset(880, 630), -- DOORS-style window
             MinSize = UDim2.fromOffset(760, 460),    -- NEXUS v23
             Scale = 1,
         }
@@ -141190,11 +141329,11 @@ do
         local aq, ar, as, at = C.DeviceCapabilities(), {}, table.freeze{
             IsCompact = false,
             Rail = table.freeze{
-                Width = 172,
-                HeaderHeight = 76,
-                TabsTop = 88,
-                TabSize = 42,
-                TabGap = 5,
+                Width = 200,
+                HeaderHeight = 64,
+                TabsTop = 72,
+                TabSize = 40,
+                TabGap = 4,
                 TabIconSize = 20,
                 LogoSize = Vector2.new(34, 34),
                 ShowLabels = true,
@@ -141764,22 +141903,23 @@ do
 
         local at, au = {}, {Tokens = ar}
         -- NEXUS v24: referans palet (kayitli/eski tema ezemez)
+        -- DOORS / Obsidian renklerine uyarlanmış ön çalışma paleti.
         local NEXUS_PAL = {
-            Accent = Color3.fromRGB(239, 65, 86),
-            Outline = Color3.fromRGB(69, 43, 52),
-            Background = Color3.fromRGB(15, 14, 19),
-            ElementBackground = Color3.fromRGB(24, 21, 27),
-            TabButtonSelected = Color3.fromRGB(48, 24, 33),
-            Unselected = Color3.fromRGB(163, 145, 153),
-            TextColor = Color3.fromRGB(232, 231, 236),
-            ToggleCircleUnselected = Color3.fromRGB(110, 108, 116),
-            ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38),
-            GradientTop = Color3.fromRGB(35, 25, 30),
-            GradientMid = Color3.fromRGB(27, 20, 26),
-            GradientDark = Color3.fromRGB(17, 16, 20),
-            GradientDeep = Color3.fromRGB(14, 13, 17),
-            TabHighlight = Color3.fromRGB(255, 85, 107),
-            TabShadow = Color3.fromRGB(37, 19, 26),
+            Accent = Color3.fromRGB(125, 85, 255),
+            Outline = Color3.fromRGB(40, 40, 40),
+            Background = Color3.fromRGB(15, 15, 15),
+            ElementBackground = Color3.fromRGB(25, 25, 25),
+            TabButtonSelected = Color3.fromRGB(36, 31, 50),
+            Unselected = Color3.fromRGB(170, 170, 170),
+            TextColor = Color3.fromRGB(255, 255, 255),
+            ToggleCircleUnselected = Color3.fromRGB(120, 120, 120),
+            ToggleBackgroundUnselected = Color3.fromRGB(35, 35, 35),
+            GradientTop = Color3.fromRGB(25, 25, 25),
+            GradientMid = Color3.fromRGB(22, 22, 22),
+            GradientDark = Color3.fromRGB(18, 18, 18),
+            GradientDeep = Color3.fromRGB(15, 15, 15),
+            TabHighlight = Color3.fromRGB(145, 110, 255),
+            TabShadow = Color3.fromRGB(25, 22, 32),
         }
         for _nk, _nv in next, NEXUS_PAL do ar[_nk] = _nv end
 
@@ -145907,6 +146047,8 @@ do
 
                         if bZ then
                             aO.SetRgb(b_)
+                        else
+                            bT.Repaint(true)
                         end
                     end)
                 end
@@ -146276,7 +146418,38 @@ do
                     aO.RemoveStop()
                 end)
 
-                local function repaint(...) end
+                -- Keep the picker visuals in sync with the actual HSVA state.
+                -- Do not overwrite a text box while the user is typing into it.
+                local function repaint()
+                    local hue = math.clamp(aM.Hue or 0, 0, 1)
+                    local sat = math.clamp(aM.Sat or 0, 0, 1)
+                    local val = math.clamp(aM.Val or 0, 0, 1)
+                    local alpha = math.clamp(aM.Alpha or 1, 0, 1)
+                    local color = aM.Color or Color3.fromHSV(hue, sat, val)
+                    a3.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+                    bd.Position = UDim2.fromScale(sat, 1 - val)
+                    bd.BackgroundColor3 = color
+                    bw.Position = UDim2.fromScale(0.5, hue)
+                    bw.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+                    bI.Position = UDim2.fromScale(0.5, alpha)
+                    bI.BackgroundColor3 = color
+                    bE.BackgroundColor3 = color
+                    if bX then bX.BackgroundColor3 = color end
+                    if bW and not bW:IsFocused() then
+                        bW.Text = '#' .. color:ToHex():upper()
+                    end
+                    if bU and not bU:IsFocused() then
+                        bU.Text = tostring(math.floor((1 - alpha) * 100 + 0.5)) .. '%'
+                    end
+                    if aM.Mode == 'Gradient' and #aM.Stops >= 2 then
+                        b_.Color = C.E().toSequence(aM.Stops)
+                        local stop = aM.Stops[aM.ActiveStopIndex]
+                        if stop then
+                            b4.Position = UDim2.new(math.clamp(stop.Time, 0, 1), -1, 0, -1)
+                            b6.BackgroundColor3 = stop.Value
+                        end
+                    end
+                end
 
                 bT.Repaint = repaint
 
@@ -147523,8 +147696,10 @@ do
                 end)
             end
 
-            aI.Trove:Connect(aD._menu.AccentChanged, function(aS)
-                aD._menu:Tween(aM, {BackgroundColor3 = aS})
+            -- Always use the effective palette token, not the unfiltered saved
+            -- config value: otherwise a loaded orange/red accent recolours toggles.
+            aI.Trove:Connect(aD._menu.AccentChanged, function()
+                aD._menu:Tween(aM, {BackgroundColor3 = at.get'Accent'})
             end)
             aI.Batch:BindStateful('ToggleCircleUnselected', function(aS)
                 if not aD.Value then
@@ -148940,7 +149115,7 @@ do
 
                 local aD = Instance.new'UICorner'
 
-                aD.CornerRadius = UDim.new(0, 10)
+                aD.CornerRadius = UDim.new(0, 3)
                 aD.Parent = ay
 
                 local aE = Instance.new(('UIStroke'))
@@ -148950,6 +149125,7 @@ do
 
                 local marker = Instance.new('Frame')
                 marker.Name = 'CardEdge'
+                marker.Visible = false
                 marker.Position = UDim2.fromOffset(0, 12)
                 marker.Size = UDim2.new(0, 2, 1, -24)
                 marker.BorderSizePixel = 0
@@ -151167,10 +151343,11 @@ do
 
                 local a7 = Instance.new'UIPadding'
 
-                a7.PaddingLeft = UDim.new(0, 12)
+                a7.PaddingLeft = UDim.new(0, 0)
                 a7.Parent = a6
                 local headingMark = Instance.new('Frame')
                 headingMark.Name = 'HeadingMark'
+                headingMark.Visible = false
                 headingMark.AnchorPoint = Vector2.new(0, 0.5)
                 headingMark.Position = UDim2.new(0, 0, 0.5, 0)
                 headingMark.Size = UDim2.fromOffset(4, 12)
@@ -157840,7 +158017,7 @@ do
                 brand.BorderSizePixel = 0
                 brand.Position = UDim2.new(0, 56, 0.5, -16)
                 brand.Size = UDim2.new(1, -64, 0, 17)
-                brand.Text = 'NEXUS'
+                brand.Text = 'NEXUS  •  RIVALS'
                 brand.TextSize = 15
                 brand.TextXAlignment = Enum.TextXAlignment.Left
                 brand.FontFace = C.s().Bold
@@ -157851,7 +158028,7 @@ do
                 sub.BorderSizePixel = 0
                 sub.Position = UDim2.new(0, 56, 0.5, 2)
                 sub.Size = UDim2.new(1, -64, 0, 14)
-                sub.Text = 'P R E M I U M'
+                sub.Text = 'RIVALS KILLER ULTRA'
                 sub.TextSize = 9
                 sub.TextXAlignment = Enum.TextXAlignment.Left
                 sub.FontFace = C.s().SemiBold
@@ -157938,7 +158115,7 @@ do
             a4.Rotation = (90)
 
             aK:BindGradient(a4, {
-                'TabHighlight',
+                'TabShadow',
                 'TabButtonSelected',
                 ('TabShadow'),
             }, {0, 0.5, 1})
@@ -157947,7 +158124,7 @@ do
 
             local a5 = Instance.new(('UICorner'))
 
-            a5.CornerRadius = UDim.new(0, 6)
+            a5.CornerRadius = UDim.new(0, 3)
             a5.Parent = a3
 
             aw.attachOverflowCues(aJ, aK, a0, aN, ('Y'))
@@ -159138,17 +159315,18 @@ do
 
             local a1 = Instance.new'UICorner'
 
-            a1.CornerRadius = UDim.new(0, 12)
+            a1.CornerRadius = UDim.new(0, 4)
             a1.Parent = aS
 
             local premiumRail = Instance.new('Frame')
             premiumRail.Name = 'PremiumAccentRail'
-            premiumRail.BackgroundColor3 = Color3.fromRGB(239, 65, 86)
+            premiumRail.BackgroundColor3 = Color3.fromRGB(125, 85, 255)
             premiumRail.BorderSizePixel = 0
             premiumRail.Position = UDim2.fromOffset(0, 18)
             premiumRail.Size = UDim2.new(0, 3, 1, -36)
             premiumRail.ZIndex = aS.ZIndex + 1
             premiumRail.Parent = aS
+            premiumRail.Visible = false
             local premiumCorner = Instance.new('UICorner')
             premiumCorner.CornerRadius = UDim.new(0, 3)
             premiumCorner.Parent = premiumRail
@@ -159235,7 +159413,7 @@ do
 
             local bk = Instance.new'UICorner'
 
-            bk.CornerRadius = UDim.new(0, (12))
+            bk.CornerRadius = UDim.new(0, 4)
             bk.Parent = bj
 
             local bl = Instance.new'UIStroke'
@@ -162082,7 +162260,8 @@ do
         end
         be.SetAccent = function(bg, bh)
             a4.refresh(('Accent'), bh)
-            bg.AccentChanged:Fire(bh)
+            -- Listeners receive the same colour that ThemeTokens actually uses.
+            bg.AccentChanged:Fire(a4.get'Accent')
         end
         be.GetConfig = function(bg)
             return bg._config
@@ -164635,15 +164814,15 @@ do
                 Offset = 0,
             },
             Theme = {
-                Accent = Color3.fromRGB(239, 65, 86), -- NEXUS v23
-                Outline = Color3.fromRGB(69, 43, 52),
-                Background = Color3.fromRGB(15, 14, 19),
-                ElementBackground = Color3.fromRGB(24, 21, 27),
-                TabButtonSelected = Color3.fromRGB(48, 24, 33),
-                Unselected = Color3.fromRGB(163, 145, 153),
-                TextColor = Color3.fromRGB(232, 231, 236),
-                ToggleCircleUnselected = Color3.fromRGB(110, 108, 116),
-                ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38),
+                Accent = Color3.fromRGB(241, 85, 111), -- NEXUS v23
+                Outline = Color3.fromRGB(76, 51, 67),
+                Background = Color3.fromRGB(17, 17, 25),
+                ElementBackground = Color3.fromRGB(29, 27, 37),
+                TabButtonSelected = Color3.fromRGB(67, 37, 51),
+                Unselected = Color3.fromRGB(182, 167, 178),
+                TextColor = Color3.fromRGB(244, 240, 246),
+                ToggleCircleUnselected = Color3.fromRGB(130, 121, 133),
+                ToggleBackgroundUnselected = Color3.fromRGB(44, 40, 50),
             },
             AutoExecuteScript = {Enabled = false},
         }
@@ -164903,9 +165082,10 @@ do
                 },
                 Fog = {
                     Enabled = false,
+                    Rainbow = false,
                     Color = Color3.fromRGB(192, 192, 192),
                     Start = 0,
-                    End = 100000,
+                    End = 1000,
                 },
                 GeographicLatitude = {
                     Enabled = false,
@@ -164961,6 +165141,7 @@ do
             },
             Atmosphere = {
                 Enabled = false,
+                Rainbow = false,
                 Color = Color3.new(0.7843, 0.6667, 0.4235),
                 Decay = Color3.new(0.3608, 0.2353, 0.0549),
                 Density = 0.395,
@@ -165346,15 +165527,15 @@ do
             fn38(aP.Theme, ('Unselected'), at, ay)
             -- NEXUS v23: eski/kayitli tema degerleri yeni paleti ezmesin
             if type(aP.Theme) == 'table' then
-                aP.Theme.Accent = Color3.fromRGB(239, 65, 86)
-                aP.Theme.Outline = Color3.fromRGB(69, 43, 52)
-                aP.Theme.Background = Color3.fromRGB(15, 14, 19)
-                aP.Theme.ElementBackground = Color3.fromRGB(24, 21, 27)
-                aP.Theme.TabButtonSelected = Color3.fromRGB(48, 24, 33)
-                aP.Theme.Unselected = Color3.fromRGB(163, 145, 153)
-                aP.Theme.TextColor = Color3.fromRGB(232, 231, 236)
-                aP.Theme.ToggleCircleUnselected = Color3.fromRGB(110, 108, 116)
-                aP.Theme.ToggleBackgroundUnselected = Color3.fromRGB(34, 32, 38)
+                aP.Theme.Accent = Color3.fromRGB(241, 85, 111)
+                aP.Theme.Outline = Color3.fromRGB(76, 51, 67)
+                aP.Theme.Background = Color3.fromRGB(17, 17, 25)
+                aP.Theme.ElementBackground = Color3.fromRGB(29, 27, 37)
+                aP.Theme.TabButtonSelected = Color3.fromRGB(67, 37, 51)
+                aP.Theme.Unselected = Color3.fromRGB(182, 167, 178)
+                aP.Theme.TextColor = Color3.fromRGB(244, 240, 246)
+                aP.Theme.ToggleCircleUnselected = Color3.fromRGB(130, 121, 133)
+                aP.Theme.ToggleBackgroundUnselected = Color3.fromRGB(44, 40, 50)
             end
 
             return aP
@@ -201959,7 +202140,17 @@ do
                     bf:_Reconcile()
                 end)
             end
-
+            bf._trove:Connect(aw:GetPropertyChangedSignal{'Atmosphere', 'Rainbow'}, function()
+                bf:_Reconcile()
+            end)
+            local lastRainbow = -math.huge
+            bf._trove:Connect(game:GetService('RunService').Heartbeat, function()
+                if not aw:Get(bd) or not aw:Get{'Atmosphere', 'Rainbow'} then return end
+                local now = os.clock()
+                if now - lastRainbow < 0.08 then return end
+                lastRainbow = now
+                bf:_Reconcile()
+            end)
             bf:_Rebuild()
         end
         be._Rebuild = function(bf)
@@ -201982,6 +202173,8 @@ do
 
             bf._activeTrove = bh
 
+            -- Atmosphere needs a Sky in some experiences; keep any game Sky intact.
+            bh:Add(aU.new(a9, 'Sky', function() return Instance.new'Sky' end))
             bh:Add(bh:Add(aU.new(a9, 'Atmosphere', function()
                 return Instance.new'Atmosphere'
             end)):Observe(function(bj)
@@ -201996,11 +202189,16 @@ do
             end
         end
         be._ApplyOverrides = function(bf, bg)
+            local rainbow = aw:Get{'Atmosphere', 'Rainbow'} == true
+            local hue = (os.clock() * 0.12) % 1
             for bh, bj in bc, nil, nil do
-                bg:SetOverride(bj, aw:Get{
-                    'Atmosphere',
-                    bj,
-                })
+                local value = aw:Get{'Atmosphere', bj}
+                if rainbow and bj == 'Color' then
+                    value = Color3.fromHSV(hue, 0.8, 1)
+                elseif rainbow and bj == 'Decay' then
+                    value = Color3.fromHSV((hue + 0.08) % 1, 0.8, 0.75)
+                end
+                bg:SetOverride(bj, value)
             end
         end
         be._SetupGuard = function(bf, bg)
@@ -202011,9 +202209,9 @@ do
             bf:_ApplyOverrides(bh)
         end
         be._RemoveGuard = function(bf, bg)
-            bf._guardByAtmosphere[bg]:Destroy()
-
+            local guard = bf._guardByAtmosphere[bg]
             bf._guardByAtmosphere[bg] = nil
+            if guard then guard:Destroy() end
         end
         be.Destroy = function(bf)
             for bg in bf._guardByAtmosphere, nil, nil do
@@ -202106,6 +202304,7 @@ do
                 be:_BindAmbient()
                 be:_BindColorShift()
                 be:_BindFog()
+                be:_BindSwitches()
 
                 return
             end
@@ -202213,46 +202412,115 @@ do
             fn36()
         end
         bd._BindFog = function(be)
-            local bf, bg, bh, bj = {
-                'Lighting',
-                'Fog',
-                'Enabled',
-            }, {
-                'Lighting',
-                'Fog',
-                'Color',
-            }, {
-                'Lighting',
-                'Fog',
-                'Start',
-            }, {
-                'Lighting',
-                'Fog',
-                'End',
-            }
-
-            local function fn36()
-                if not aw:Get(a9) or not aw:Get(bf) then
-                    be._guardedLighting:ClearOverride'FogColor'
-                    be._guardedLighting:ClearOverride'FogStart'
-                    be._guardedLighting:ClearOverride'FogEnd'
-
+            local enabled = {'Lighting', 'Fog', 'Enabled'}
+            local color = {'Lighting', 'Fog', 'Color'}
+            local startPath = {'Lighting', 'Fog', 'Start'}
+            local endPath = {'Lighting', 'Fog', 'End'}
+            local rainbowPath = {'Lighting', 'Fog', 'Rainbow'}
+            local atmospherePath = {'Atmosphere', 'Enabled'}
+            local held, alive = {}, true
+            local rainbowWasActive = false
+            -- Roblox legacy Fog is suppressed while an Atmosphere is in Lighting.
+            -- Temporarily unparent (never destroy) game Atmospheres in Fog-only mode.
+            local function restoreAtmospheres()
+                local pending = held
+                held = {}
+                for atmosphere in pairs(pending) do
+                    pcall(function()
+                        if atmosphere.Parent == nil then atmosphere.Parent = bc end
+                    end)
+                end
+            end
+            local function syncAtmospheres()
+                if not alive then return end
+                if aw:Get(enabled) and not aw:Get(atmospherePath) then
+                    for _, child in ipairs(bc:GetChildren()) do
+                        if child:IsA('Atmosphere') and not held[child] then
+                            held[child] = true
+                            local ok = pcall(function() child.Parent = nil end)
+                            if not ok then held[child] = nil end
+                        end
+                    end
+                else
+                    restoreAtmospheres()
+                end
+            end
+            local function applyFog()
+                -- Fog Rainbow needs legacy fog to be visible. When it becomes
+                -- active while Atmosphere is on, turn Atmosphere off once
+                -- (edge-triggered, so manually re-enabling Atmosphere later
+                -- is respected) instead of silently suppressing the fog.
+                local rainbowActive = aw:Get(enabled) and aw:Get(rainbowPath)
+                if rainbowActive and not rainbowWasActive and aw:Get(atmospherePath) then
+                    aw:Set(atmospherePath, false)
+                end
+                rainbowWasActive = rainbowActive
+                syncAtmospheres()
+                if not aw:Get(enabled) then
+                    be._guardedLighting:ClearOverride('FogColor')
+                    be._guardedLighting:ClearOverride('FogStart')
+                    be._guardedLighting:ClearOverride('FogEnd')
                     return
                 end
-
-                local br, bu, bv = aw:Get(bg), aw:Get(bh), aw:Get(bj)
-
-                be._guardedLighting:SetOverride('FogColor', br)
-                be._guardedLighting:SetOverride('FogStart', bu)
-                be._guardedLighting:SetOverride('FogEnd', bv)
+                local fogColor = aw:Get(color)
+                if aw:Get(rainbowPath) then
+                    fogColor = Color3.fromHSV((os.clock() * 0.12) % 1, 0.8, 1)
+                end
+                local finish = math.max(1, tonumber(aw:Get(endPath)) or 1000)
+                if rainbowActive and finish >= 1000 then finish = 800 end
+                local begin = math.clamp(tonumber(aw:Get(startPath)) or 0, 0, finish)
+                be._guardedLighting:SetOverride('FogColor', fogColor)
+                be._guardedLighting:SetOverride('FogStart', begin)
+                be._guardedLighting:SetOverride('FogEnd', finish)
             end
-
-            be._trove:Connect(aw:GetPropertyChangedSignal(a9), fn36)
-            be._trove:Connect(aw:GetPropertyChangedSignal(bf), fn36)
-            be._trove:Connect(aw:GetPropertyChangedSignal(bg), fn36)
-            be._trove:Connect(aw:GetPropertyChangedSignal(bh), fn36)
-            be._trove:Connect(aw:GetPropertyChangedSignal(bj), fn36)
-            fn36()
+            for _, path in ipairs({enabled, color, startPath, endPath, rainbowPath, atmospherePath}) do
+                be._trove:Connect(aw:GetPropertyChangedSignal(path), applyFog)
+            end
+            be._trove:Connect(bc.ChildAdded, function(child)
+                if child:IsA('Atmosphere') then task.defer(syncAtmospheres) end
+            end)
+            local lastRainbow = -math.huge
+            be._trove:Connect(game:GetService('RunService').Heartbeat, function()
+                if not aw:Get(enabled) or not aw:Get(rainbowPath) then return end
+                local now = os.clock()
+                if now - lastRainbow < 0.08 then return end
+                lastRainbow = now
+                applyFog()
+            end)
+            be._trove:Add(function()
+                alive = false
+                restoreAtmospheres()
+            end)
+            applyFog()
+        end
+        -- These switches were exposed in the UI but were never connected.
+        bd._BindSwitches = function(be)
+            local switches = {
+                {Path = {'Lighting', 'DisableGlobalShadows'}, Property = 'GlobalShadows', Value = false},
+                {Path = {'Lighting', 'PrioritizeLightingQuality'}, Property = 'PrioritizeLightingQuality', Value = true},
+            }
+            for _, option in ipairs(switches) do
+                local unsupported = false
+                local function apply()
+                    if unsupported then return end
+                    local ok = pcall(function()
+                        if aw:Get(a9) and aw:Get(option.Path) then
+                            be._guardedLighting:SetOverride(option.Property, option.Value)
+                        else
+                            be._guardedLighting:ClearOverride(option.Property)
+                        end
+                    end)
+                    if not ok then
+                        -- A restricted/removed engine property must not leave a broken guard.
+                        unsupported = true
+                        be._guardedLighting._originalByProperty[option.Property] = nil
+                        be._guardedLighting._overrideByProperty[option.Property] = nil
+                    end
+                end
+                be._trove:Connect(aw:GetPropertyChangedSignal(a9), apply)
+                be._trove:Connect(aw:GetPropertyChangedSignal(option.Path), apply)
+                apply()
+            end
         end
         bd.Destroy = function(be)
             be._trove:Destroy()
@@ -210603,7 +210871,10 @@ do
             }
 
             local bR = bc:AddGroup{Source = bL}
-
+            bR:AddToggle{
+                Label = 'Atmosphere Rainbow',
+                Config = {'Atmosphere', 'Rainbow'},
+            }
             bR:AddSlider{
                 Label = 'Density',
                 Min = 0,
@@ -210627,7 +210898,7 @@ do
             bR:AddSlider{
                 Label = 'Glare',
                 Min = 0,
-                Max = 1,
+                Max = 10,
                 Step = 0.01,
                 Config = {
                     'Atmosphere',
@@ -210637,7 +210908,7 @@ do
             bR:AddSlider{
                 Label = 'Haze',
                 Min = 0,
-                Max = 1,
+                Max = 10,
                 Step = 0.01,
                 Config = {
                     'Atmosphere',
@@ -210981,7 +211252,12 @@ do
             }
 
             local bS = bR.FogAtmosphere:AddGroup{Source = bL}
-
+            bS:AddToggle{
+                Label = 'Fog Rainbow',
+                Config = {'Lighting', 'Fog', 'Rainbow'},
+            }
+            bR.FogAtmosphere:AddLabel{Label = 'Enabling Fog Rainbow turns Atmosphere off and clamps Fog End while active.'}
+            bR.FogAtmosphere:AddLabel{Label = 'For visible fog, try Fog End below 1000.'}
             bS:AddSlider{
                 Label = 'Fog Start',
                 Min = 0,
@@ -219198,27 +219474,124 @@ return api
 do
 local Factories={}
 Factories.UI=(function()
--- Apex Nova Premium: graphite, crimson accents and compact navigation.
+-- Apex launcher: Nova Premium v4 -- floating dock interface, sliding pill navigation.
+-- External behavior and widget API are unchanged from the previous launcher.
 return function(ctx)
  local api={Connections={},Windows={},Dead=false,Motion=true,Theme="Mint"}
  local input=ctx.Input;local world=ctx.World;local parent=ctx.Parent
+ local TweenService=game:GetService('TweenService')
+ local RunService=game:GetService('RunService')
  local themes={
-  Mint={Bg=Color3.fromRGB(10,10,14),Panel=Color3.fromRGB(17,16,23),Row=Color3.fromRGB(28,25,34),Border=Color3.fromRGB(66,44,51),Text=Color3.fromRGB(246,241,242),Muted=Color3.fromRGB(161,146,152),Accent=Color3.fromRGB(240,63,84)},
-  Ice={Bg=Color3.fromRGB(10,13,19),Panel=Color3.fromRGB(15,21,29),Row=Color3.fromRGB(23,31,42),Border=Color3.fromRGB(38,50,63),Text=Color3.fromRGB(232,241,249),Muted=Color3.fromRGB(137,155,171),Accent=Color3.fromRGB(129,210,237)},
-  Iris={Bg=Color3.fromRGB(13,11,20),Panel=Color3.fromRGB(20,17,29),Row=Color3.fromRGB(30,25,42),Border=Color3.fromRGB(47,39,65),Text=Color3.fromRGB(241,235,250),Muted=Color3.fromRGB(157,144,178),Accent=Color3.fromRGB(194,170,244)},
+  Mint={Bg=Color3.fromRGB(6,7,12),Panel=Color3.fromRGB(13,15,24),Row=Color3.fromRGB(22,26,42),Border=Color3.fromRGB(42,48,70),Text=Color3.fromRGB(244,246,255),Muted=Color3.fromRGB(140,149,170),Accent=Color3.fromRGB(124,92,255),Accent2=Color3.fromRGB(34,211,238)},
+  Ice={Bg=Color3.fromRGB(5,9,17),Panel=Color3.fromRGB(11,17,31),Row=Color3.fromRGB(17,25,43),Border=Color3.fromRGB(34,48,72),Text=Color3.fromRGB(235,247,255),Muted=Color3.fromRGB(135,160,185),Accent=Color3.fromRGB(56,189,248),Accent2=Color3.fromRGB(45,212,191)},
+  Iris={Bg=Color3.fromRGB(10,6,16),Panel=Color3.fromRGB(18,11,30),Row=Color3.fromRGB(27,18,45),Border=Color3.fromRGB(52,34,78),Text=Color3.fromRGB(247,240,255),Muted=Color3.fromRGB(165,145,190),Accent=Color3.fromRGB(217,70,239),Accent2=Color3.fromRGB(124,92,255)}
  }
  local palette=themes.Mint
  local bindings=setmetatable({},{__mode='k'})
+ local gradients={}
+ local _SeqNew,_KeyNew
+ do
+  local ok,snew,knew=pcall(function() return ColorSequence.new,ColorKeypoint.new end)
+  if ok and type(snew)=='function' and type(knew)=='function' then
+   local ok2=pcall(function() return snew(knew(0,Color3.fromRGB(255,255,255)),knew(1,Color3.fromRGB(0,0,0))) end)
+   if ok2 then _SeqNew,_KeyNew=snew,knew end
+  end
+ end
  local function bindRole(object,property,role)
   bindings[object]=bindings[object] or {};bindings[object][property]=role;object[property]=palette[role]
  end
+ local function refreshGradients()
+  for _,entry in ipairs(gradients) do
+   local g=entry.Object
+   if _SeqNew and g and g.Parent then pcall(function() g.Color=_SeqNew(_KeyNew(0,palette[entry.A]),_KeyNew(1,palette[entry.B])) end) end
+  end
+ end
+ local function gradient(object,a,b,rotation)
+  if _SeqNew then
+   local ok,g=pcall(function()
+    local grad=Instance.new('UIGradient')
+    grad.Color=_SeqNew(_KeyNew(0,palette[a]),_KeyNew(1,palette[b]))
+    grad.Rotation=rotation or 0
+    grad.Parent=object
+    return grad
+   end)
+   if ok and g then table.insert(gradients,{Object=g,A=a,B=b});return g end
+  end
+  if object:IsA('GuiObject') then object.BackgroundColor3=palette[a] end
+  return nil
+ end
+ local function tween(object,info,props)
+  if not api.Motion or not TweenService then return nil end
+  local ok,tw=pcall(function() return TweenService:Create(object,info,props) end)
+  if not ok or not tw then return nil end
+  pcall(function() tw:Play() end);return tw
+ end
+ local _trueBg=setmetatable({},{__mode='k'})
+ local _trueText=setmetatable({},{__mode='k'})
+ local function fadeIn(object,delay)
+  if not api.Motion or not TweenService then return end
+  local ok,orig=pcall(function() return object.BackgroundTransparency end)
+  if not ok or type(orig)~='number' then return end
+  if _trueBg[object]==nil then _trueBg[object]=orig end
+  object.BackgroundTransparency=math.min(1,orig+.5)
+  local okT,twT=pcall(function() return tween(object,TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,false,delay or 0),{BackgroundTransparency=_trueBg[object]}) end)
+  if not okT or twT==nil then object.BackgroundTransparency=_trueBg[object] end
+ end
+ local function textIn(label,delay)
+  if not api.Motion or not TweenService then return end
+  local ok,orig=pcall(function() return label.TextTransparency end)
+  if not ok or type(orig)~='number' then return end
+  if _trueText[label]==nil then _trueText[label]=orig end
+  label.TextTransparency=math.min(1,orig+.85)
+  local okT,twT=pcall(function() return tween(label,TweenInfo.new(.26,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,false,delay or 0),{TextTransparency=_trueText[label]}) end)
+  if not okT or twT==nil then label.TextTransparency=_trueText[label] end
+ end
+ local function enterDelay(owner)
+  local n=0
+  if owner then local ok,c=pcall(function() return #owner:GetChildren() end);if ok and type(c)=='number' then n=c end end
+  return math.min(.3,n*.03)
+ end
+ local function cascade(page)
+  if not api.Motion or not TweenService then return end
+  local i=0
+  for _,child in ipairs(page:GetChildren()) do
+   if i<12 and child:IsA('GuiObject') and not child:IsA('UIListLayout') and not child:IsA('UIGridLayout') and not child:IsA('UIPadding') and not child:IsA('UIScale') then
+    i=i+1;local delay=i*.02
+    local ok,bg=pcall(function() return child.BackgroundTransparency end)
+    if ok and type(bg)=='number' then
+     child.BackgroundTransparency=math.min(1,bg+.25)
+     if not tween(child,TweenInfo.new(.26,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,false,delay),{BackgroundTransparency=_trueBg[child] or bg}) then child.BackgroundTransparency=_trueBg[child] or bg end
+    end
+    if child:IsA('TextButton') or child:IsA('TextLabel') then
+     local ok2,tt=pcall(function() return child.TextTransparency end)
+     if ok2 and type(tt)=='number' then
+      child.TextTransparency=math.min(1,tt+.45)
+      if not tween(child,TweenInfo.new(.26,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,false,delay),{TextTransparency=_trueText[child] or tt}) then child.TextTransparency=_trueText[child] or tt end
+     end
+    end
+   end
+  end
+ end
  function api:SetTheme(name)
   if not themes[name] or self.Dead then return false end
-  palette=themes[name];self.Theme=name
-  for object,properties in pairs(bindings) do
-   if object.Parent then for property,role in pairs(properties) do pcall(function() object[property]=palette[role] end) end else bindings[object]=nil end
+  local doSwitch=function()
+   palette=themes[name];self.Theme=name
+   refreshGradients()
+   for object,properties in pairs(bindings) do
+    if object.Parent then for property,role in pairs(properties) do pcall(function() object[property]=palette[role] end) end else bindings[object]=nil end
+   end
+   for _,win in ipairs(self.Windows) do if win.Current then win:Select(win.Current) end end
   end
-  for _,win in ipairs(self.Windows) do win:Select(win.Current) end
+  if api.Motion and TweenService then
+   local wins=self.Windows
+   for _,w in ipairs(wins) do if w.Root and w.Root:IsA('CanvasGroup') then tween(w.Root,TweenInfo.new(.12,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{GroupTransparency=.45}) end end
+   doSwitch()
+   task.delay(.13,function()
+    for _,w in ipairs(wins) do if not w.Dead and w.Root and w.Root.Parent then tween(w.Root,TweenInfo.new(.32,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{GroupTransparency=0}) end end
+   end)
+  else
+   doSwitch()
+  end
   return true
  end
  function api:SetMotion(on) self.Motion=on==true end
@@ -219233,85 +219606,182 @@ return function(ctx)
   end
   object.Parent=owner;return object
  end
- local function corner(object,r) mk('UICorner',{CornerRadius=UDim.new(0,r or 8)},object) end
- local function stroke(object,color) return mk('UIStroke',{Color=color or palette.Border,Thickness=1,Transparency=.1},object) end
+ local function corner(object,r) mk('UICorner',{CornerRadius=UDim.new(0,math.min(r or 12,18))},object) end
+ local function stroke(object,color,transparency)
+  return mk('UIStroke',{Color=color or palette.Border,Thickness=1,Transparency=transparency or .35},object)
+ end
+ local function glowStroke(object,a,b,transparency)
+  local s=mk('UIStroke',{Color=palette[a],Thickness=1.5,Transparency=transparency or .3},object);gradient(s,a,b,35);return s
+ end
  local function text(owner,value,size)
-  return mk('TextLabel',{BackgroundTransparency=1,Text=tostring(value),Font=Enum.Font.Gotham,TextSize=size or 12,TextColor3=palette.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,Size=UDim2.new(1,-20,0,28),Position=UDim2.fromOffset(10,0)},owner)
+  return mk('TextLabel',{BackgroundTransparency=1,Text=tostring(value),Font=Enum.Font.Gotham,TextSize=size or 12,TextColor3=palette.Text,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},owner)
  end
  local function connect(signal,fn) local c=signal:Connect(fn);table.insert(api.Connections,c);return c end
  function api:Window(title,subtitle,names,onClose)
   if self.Dead then return nil end
   local gui=mk('ScreenGui',{Name='ApexStudio_'..title:gsub('%W',''),ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=700,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},parent)
-  local width,height=1020,660
-  local root=mk('Frame',{Name='StudioWindow',Size=UDim2.fromOffset(width,height),Position=UDim2.new(.5,-width/2,.5,-height/2),BackgroundColor3=palette.Bg,BorderSizePixel=0,Active=true},gui);corner(root,10);stroke(root,palette.Border)
-  -- Slim accent and gradient chrome; all interaction remains on existing controls.
-  local chrome=mk('Frame',{Name='AccentRail',BackgroundColor3=palette.Accent,BorderSizePixel=0,Size=UDim2.new(1,-20,0,3),Position=UDim2.fromOffset(10,0),ZIndex=2},root);corner(chrome,2)
-  local chromeFade=mk('UIGradient',{Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,91,107)),ColorSequenceKeypoint.new(.55,Color3.fromRGB(190,44,74)),ColorSequenceKeypoint.new(1,Color3.fromRGB(79,25,43))})},chrome)
+  local width,height=1160,720
+  local root=mk('CanvasGroup',{Name='StudioWindow',Size=UDim2.fromOffset(width,height),Position=UDim2.new(.5,-width/2,.5,-height/2),BackgroundColor3=palette.Bg,BorderSizePixel=0,Active=true,ClipsDescendants=true,GroupTransparency=api.Motion and 1 or 0},gui);corner(root,20);gradient(root,'Bg','Panel',35);glowStroke(root,'Accent','Accent2',.35)
+  local glowA=mk('Frame',{Name='GlowA',BackgroundColor3=palette.Accent,BackgroundTransparency=.94,BorderSizePixel=0,Size=UDim2.fromOffset(480,260),Position=UDim2.new(1,-420,0,-80)},root);mk('UICorner',{CornerRadius=UDim.new(0,140)},glowA)
+  local glowB=mk('Frame',{Name='GlowB',BackgroundColor3=palette.Accent2,BackgroundTransparency=.95,BorderSizePixel=0,Size=UDim2.fromOffset(360,200),Position=UDim2.fromOffset(-100,height-120)},root);mk('UICorner',{CornerRadius=UDim.new(0,110)},glowB)
   local scale=mk('UIScale',{Scale=1},root)
-  local win={Connections={},Gui=gui,Root=root,Pages={},Tabs={},Dead=false,Current=nil,Scale=scale}
+  local win={Connections={},Gui=gui,Root=root,Pages={},Tabs={},Dead=false,Current=nil,Scale=scale,_ambient={},_hero={},_shown=true,_visToken=0}
   table.insert(api.Windows,win)
-  local rail=mk('Frame',{Name='Sidebar',BackgroundColor3=palette.Panel,BorderSizePixel=0,Size=UDim2.new(0,184,1,0)},root);corner(rail,10)
-  local railEdge=mk('Frame',{Name='SidebarAccent',BackgroundColor3=palette.Accent,BorderSizePixel=0,Position=UDim2.new(1,-3,0,142),Size=UDim2.fromOffset(3,68),BackgroundTransparency=.1},rail);corner(railEdge,2)
-  mk('Frame',{BackgroundColor3=palette.Panel,BorderSizePixel=0,Position=UDim2.new(1,-14,0,0),Size=UDim2.new(0,14,1,0)},rail)
-  mk('Frame',{BackgroundColor3=palette.Border,BorderSizePixel=0,Position=UDim2.new(1,-1,0,18),Size=UDim2.new(0,1,1,-36)},rail)
-  local mark=mk('Frame',{Name='ApexMonogram',BackgroundColor3=palette.Accent,BorderSizePixel=0,Size=UDim2.fromOffset(34,34),Position=UDim2.fromOffset(18,25)},rail);corner(mark,10)
-  for _,bar in ipairs({{12,8,4,19,24},{20,8,4,19,-24},{12,21,12,3,0}}) do mk('Frame',{BackgroundColor3=palette.Bg,BorderSizePixel=0,Position=UDim2.fromOffset(bar[1]-2,bar[2]),Size=UDim2.fromOffset(bar[3],bar[4]),Rotation=bar[5]},mark) end
-  local brand=text(rail,'APEX',20);brand.Font=Enum.Font.GothamBold;brand.Position=UDim2.fromOffset(62,22);brand.Size=UDim2.fromOffset(100,24)
-  local edition=text(rail,'N O V A  /  P R E M I U M',9);edition.TextColor3=palette.Muted;edition.Position=UDim2.fromOffset(63,49);edition.Size=UDim2.fromOffset(110,14)
-  local section=text(rail,title=='APEX ENGINE' and 'WORKSPACE' or 'CREATE',9);section.TextColor3=palette.Muted;section.Position=UDim2.fromOffset(20,101);section.Size=UDim2.fromOffset(140,16)
-  local nav=mk('Frame',{Name='StudioNavigation',BackgroundTransparency=1,Position=UDim2.fromOffset(12,130),Size=UDim2.new(1,-24,0,280)},rail)
-  mk('UIListLayout',{FillDirection=Enum.FillDirection.Vertical,Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},nav)
-  local bottom=mk('Frame',{Name='Identity',BackgroundColor3=palette.Row,BorderSizePixel=0,Position=UDim2.new(0,12,1,-112),Size=UDim2.new(1,-24,0,64)},rail);corner(bottom,10)
-  if ctx.DrawLogo then ctx.DrawLogo(bottom,UDim2.fromOffset(9,17),28) end
-  local identity=text(bottom,'Nexus',12);identity.Font=Enum.Font.GothamMedium;identity.Position=UDim2.fromOffset(46,13);identity.Size=UDim2.fromOffset(106,20)
-  local localLabel=text(bottom,'EMBEDDED BUILD',8);localLabel.TextColor3=palette.Muted;localLabel.Position=UDim2.fromOffset(46,35);localLabel.Size=UDim2.fromOffset(108,15)
-  local shortcut=text(rail,title=='APEX ENGINE' and 'F7   Hide workspace' or 'F8   Hide studio',10);shortcut.TextColor3=palette.Muted;shortcut.Position=UDim2.new(0,20,1,-34);shortcut.Size=UDim2.new(1,-40,0,18)
-  local top=mk('Frame',{Name='TitleBar',BackgroundTransparency=1,Position=UDim2.fromOffset(208,14),Size=UDim2.new(1,-230,0,76),Active=true},root)
-  local breadcrumb=text(top,title=='APEX ENGINE' and 'APEX  /  CONTROL CENTER' or 'CREATE  /  EMOTE STUDIO',9);breadcrumb.TextColor3=palette.Muted;breadcrumb.Position=UDim2.fromOffset(0,1);breadcrumb.Size=UDim2.new(1,-100,0,18)
-  local heading=text(top,title=='APEX ENGINE' and 'COMMAND CENTER' or 'Find your next move.',29);heading.Font=Enum.Font.GothamBold;heading.Position=UDim2.fromOffset(0,25);heading.Size=UDim2.new(1,-100,0,40)
-  local logo=mk('ImageLabel',{Name='StudioLogo',BackgroundTransparency=1,Image='rbxassetid://107391174248131',Size=UDim2.fromOffset(17,17),Position=UDim2.new(1,-104,0,27),ImageColor3=palette.Muted},top)
-  local function small(label,x,fn)
-   local b=mk('TextButton',{Text=label,Font=Enum.Font.GothamMedium,TextSize=17,TextColor3=palette.Muted,BackgroundColor3=palette.Row,BorderSizePixel=0,Size=UDim2.fromOffset(28,28),Position=UDim2.new(1,x,0,22)},top);corner(b,8);b.Activated:Connect(fn)
+  local function winConnect(signal,fn) local c=signal:Connect(fn);table.insert(win.Connections,c);return c end
+  table.insert(win._ambient,{obj=glowA,base=glowA.Position,ampX=12,ampY=9,speed=.16,phase=0})
+  table.insert(win._ambient,{obj=glowB,base=glowB.Position,ampX=10,ampY=12,speed=.12,phase=2.1})
+  -- Header (drag surface) + logo + right cluster
+  local header=mk('Frame',{Name='HeaderBar',BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(0,0),Size=UDim2.new(1,0,0,64),Active=true},root)
+  local mark=mk('Frame',{Name='ApexMark',BorderSizePixel=0,Size=UDim2.fromOffset(38,38),Position=UDim2.fromOffset(18,13)},header);corner(mark,12);gradient(mark,'Accent','Accent2',35)
+  local markText=text(mark,'A',21);markText.Font=Enum.Font.GothamBold;markText.TextColor3=palette.Bg;markText.Position=UDim2.new();markText.Size=UDim2.new(1,0,1,0);markText.TextXAlignment=Enum.TextXAlignment.Center;markText.TextYAlignment=Enum.TextYAlignment.Center
+  local brand=text(header,'APEX',20);brand.Font=Enum.Font.GothamBold;brand.Position=UDim2.fromOffset(66,12);brand.Size=UDim2.fromOffset(150,24);gradient(brand,'Text','Accent2',0)
+  local edition=text(header,'N O V A  ·  P R E M I U M',8);edition.TextColor3=palette.Muted;edition.Position=UDim2.fromOffset(67,37);edition.Size=UDim2.fromOffset(150,14)
+  local _env=(getgenv and getgenv()) or _G
+  local _rep=type(_env)=='table' and _env.ApexExecutor or nil
+  local _execLabelName=(type(_rep)=='table' and type(_rep.Name)=='string' and _rep.Name~='') and _rep.Name or 'Unknown'
+  local execText,execColor
+  if type(_rep)=='table' and _rep.Supported then
+   if _rep.Missing and #_rep.Missing==0 then execText='EXECUTOR OK';execColor=palette.Accent2
+   else execText='DEGRADED';execColor=Color3.fromRGB(244,180,84) end
+  elseif type(_rep)=='table' then execText='UNSUPPORTED';execColor=Color3.fromRGB(244,92,92)
+  else execText='EXECUTOR ?';execColor=palette.Muted end
+  execText=string.upper(string.sub(_execLabelName,1,16))
+  local execChip=mk('Frame',{Name='ExecutorChip',BackgroundColor3=palette.Panel,BackgroundTransparency=.15,BorderSizePixel=0,Position=UDim2.new(1,-248,0,14),Size=UDim2.fromOffset(140,36)},header);corner(execChip,18);stroke(execChip,palette.Border,.5)
+  local execDot=mk('Frame',{BackgroundColor3=execColor,BorderSizePixel=0,Size=UDim2.fromOffset(7,7),Position=UDim2.fromOffset(14,15)},execChip);corner(execDot,4)
+  local execLabel=text(execChip,execText,9);execLabel.Font=Enum.Font.GothamBold;execLabel.TextColor3=execColor;execLabel.Position=UDim2.fromOffset(28,0);execLabel.Size=UDim2.new(1,-32,1,0);execLabel.TextYAlignment=Enum.TextYAlignment.Center
+  local function roundBtn(label,x,fn,hot)
+   local b=mk('TextButton',{Text=label,Font=Enum.Font.GothamMedium,TextSize=17,TextColor3=palette.Muted,BackgroundColor3=palette.Row,BackgroundTransparency=.15,BorderSizePixel=0,Size=UDim2.fromOffset(36,36),Position=UDim2.new(1,x,0,14),AutoButtonColor=false},header);mk('UICorner',{CornerRadius=UDim.new(0,18)},b);stroke(b,palette.Border,.5)
+   local sc=mk('UIScale',{},b)
+   winConnect(b.MouseEnter,function() tween(b,TweenInfo.new(.15),{BackgroundTransparency=.35});b.TextColor3=hot and palette.Accent or palette.Text end)
+   winConnect(b.MouseLeave,function() tween(b,TweenInfo.new(.15),{BackgroundTransparency=.15});b.TextColor3=palette.Muted end)
+   winConnect(b.Activated,function() sc.Scale=.82;tween(sc,TweenInfo.new(.22,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1});fn() end)
+   return b
   end
-  local footer=mk('Frame',{Name='ActivityBar',BackgroundColor3=palette.Panel,BorderSizePixel=0,Position=UDim2.new(0,204,1,-43),Size=UDim2.new(1,-224,0,29)},root);corner(footer,8)
-  local dot=mk('Frame',{BackgroundColor3=palette.Accent,BorderSizePixel=0,Size=UDim2.fromOffset(5,5),Position=UDim2.fromOffset(10,12)},footer);corner(dot,3)
-  local activity=text(footer,'SYSTEM READY  /  Select a module to begin.',10);activity.TextColor3=palette.Muted;activity.Position=UDim2.fromOffset(24,0);activity.Size=UDim2.new(1,-34,1,0);activity.TextWrapped=false;activity.TextTruncate=Enum.TextTruncate.AtEnd
+  roundBtn('−',-94,function() win:SetVisible(false) end)
+  roundBtn('×',-50,function() if onClose then onClose() else win:Destroy() end end,true)
+  -- Sliding pill navigation (top center)
+  local tabW,tabGap,navPad=120,4,6
+  local navW=navPad*2+#names*tabW+(#names-1)*tabGap
+  local nav=mk('Frame',{Name='NavPill',BackgroundColor3=palette.Panel,BackgroundTransparency=.15,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,14),Size=UDim2.fromOffset(navW,36)},header);corner(nav,18);stroke(nav,palette.Border,.5)
+  local indicator=mk('Frame',{Name='NavIndicator',BackgroundColor3=palette.Accent,BorderSizePixel=0,Position=UDim2.fromOffset(navPad,5),Size=UDim2.fromOffset(tabW,26)},nav);mk('UICorner',{CornerRadius=UDim.new(0,13)},indicator);gradient(indicator,'Accent','Accent2',0)
+  -- Subheader: breadcrumb + heading
+  local breadcrumb=text(root,title=='APEX ENGINE' and 'APEX  /  CONTROL CENTER' or 'CREATE  /  EMOTE STUDIO',9);breadcrumb.TextColor3=palette.Muted;breadcrumb.Position=UDim2.fromOffset(18,68);breadcrumb.Size=UDim2.fromOffset(420,14)
+  local heading=text(root,title=='APEX ENGINE' and 'APEX SCRIPT HUB' or 'EMOTE STUDIO',19);heading.Font=Enum.Font.GothamBold;heading.Position=UDim2.fromOffset(18,84);heading.Size=UDim2.fromOffset(640,28);gradient(heading,'Text','Accent2',0)
+  local headingBase=heading.Position
+  -- Floating status pill (bottom center)
+  local statusPill=mk('Frame',{Name='StatusPill',BackgroundColor3=palette.Panel,BackgroundTransparency=.12,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,-220,1,-14),Size=UDim2.fromOffset(440,30)},root);corner(statusPill,15);stroke(statusPill,palette.Border,.5)
+  local dot=mk('Frame',{BackgroundColor3=palette.Accent,BorderSizePixel=0,Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(13,12)},statusPill);corner(dot,3)
+  local dotScale=mk('UIScale',{},dot)
+  local activity=text(statusPill,'SYSTEM READY  /  Select a module to begin.',10);activity.TextColor3=palette.Muted;activity.Position=UDim2.fromOffset(27,0);activity.Size=UDim2.new(1,-40,1,0);activity.TextWrapped=false;activity.TextTruncate=Enum.TextTruncate.AtEnd;activity.TextYAlignment=Enum.TextYAlignment.Center
+  local hint=text(root,title=='APEX ENGINE' and 'F7 HIDE  ·  DRAG HEADER TO MOVE' or 'F8 HIDE  ·  DRAG HEADER TO MOVE',8);hint.TextColor3=palette.Muted;hint.Position=UDim2.new(1,-196,1,-40);hint.Size=UDim2.fromOffset(182,14);hint.TextXAlignment=Enum.TextXAlignment.Right
   function win:SetStatus(message)
-   if self.Dead then return end;activity.Text=tostring(message);self.LastStatus=tostring(message)
+   if self.Dead then return end
+   activity.Text=tostring(message);self.LastStatus=tostring(message)
+   if api.Motion and TweenService then
+    dotScale.Scale=.55;tween(dotScale,TweenInfo.new(.28,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+    activity.TextTransparency=.65;tween(activity,TweenInfo.new(.25,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{TextTransparency=0})
+   end
   end
-  local reopen=mk('TextButton',{Name='StudioDock',Text=title=='APEX ENGINE' and 'A  /  APEX NOVA' or 'E  /  STUDIO',Font=Enum.Font.GothamMedium,TextSize=11,TextColor3=palette.Accent,BackgroundColor3=palette.Panel,BorderSizePixel=0,Size=UDim2.fromOffset(142,36),Position=UDim2.new(0,12,0,title=='APEX ENGINE' and 90 or 132),Visible=false},gui);corner(reopen,12);stroke(reopen,palette.Border)
-  function win:SetVisible(on) if not self.Dead then root.Visible=on==true;reopen.Visible=not root.Visible end end
-  function win:Toggle() self:SetVisible(not root.Visible) end
+  local reopen=mk('TextButton',{Name='StudioDock',Text=title=='APEX ENGINE' and 'A  /  APEX NOVA' or 'E  /  STUDIO',Font=Enum.Font.GothamBold,TextSize=12,TextColor3=palette.Accent,BackgroundColor3=palette.Panel,BackgroundTransparency=.05,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,-85,1,-62),Size=UDim2.fromOffset(170,40),Visible=false,AutoButtonColor=false},gui);corner(reopen,20);glowStroke(reopen,'Accent','Accent2',.4)
+  local reopenScale=mk('UIScale',{Scale=1},reopen)
+  function win:SetVisible(on)
+   if self.Dead then return end
+   self._visToken=self._visToken+1;local token=self._visToken
+   if on==true then
+    self._shown=true;root.Visible=true;reopen.Visible=false
+    if api.Motion and TweenService then
+     scale.Scale=.95
+     if root:IsA('CanvasGroup') then root.GroupTransparency=1;tween(root,TweenInfo.new(.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{GroupTransparency=0}) end
+     tween(scale,TweenInfo.new(.36,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+    elseif root:IsA('CanvasGroup') then root.GroupTransparency=0 end
+   else
+    self._shown=false
+    if api.Motion and TweenService then
+     if root:IsA('CanvasGroup') then tween(root,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{GroupTransparency=1}) end
+     tween(scale,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Scale=.96})
+     task.delay(.22,function()
+      if win.Dead or win._visToken~=token then return end
+      root.Visible=false;reopen.Visible=true;reopenScale.Scale=.7;tween(reopenScale,TweenInfo.new(.28,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+     end)
+    else
+     root.Visible=false;reopen.Visible=true
+    end
+   end
+  end
+  function win:Toggle() self:SetVisible(not self._shown) end
   function win:Destroy()
-   if self.Dead then return end;self.Dead=true
+   if self.Dead then return end;self.Dead=true;self._visToken=self._visToken+1
    for _,c in ipairs(self.Connections) do c:Disconnect() end;table.clear(self.Connections)
    for i,value in ipairs(api.Windows) do if value==self then table.remove(api.Windows,i);break end end
    gui:Destroy()
   end
-  local function winConnect(signal,fn) local c=signal:Connect(fn);table.insert(win.Connections,c);return c end
-  small('−',-66,function() win:SetVisible(false) end)
-  small('×',-32,function() if onClose then onClose() else win:Destroy() end end)
-  reopen.Activated:Connect(function() win:SetVisible(true) end)
+  winConnect(reopen.MouseEnter,function() tween(reopen,TweenInfo.new(.15),{BackgroundTransparency=.25}) end)
+  winConnect(reopen.MouseLeave,function() tween(reopen,TweenInfo.new(.15),{BackgroundTransparency=.05}) end)
+  winConnect(reopen.Activated,function() win:SetVisible(true) end)
+  local pulses={dot,execDot}
+  winConnect(RunService.Heartbeat,function(dt)
+   if win.Dead or not api.Motion then return end
+   local t=os.clock()
+   local v=.25+.45*math.abs(math.sin(t*2.4))
+   for _,p in ipairs(pulses) do if p.Parent then p.BackgroundTransparency=v end end
+   for i=#win._ambient,1,-1 do
+    local a=win._ambient[i];local o=a.obj
+    if not o.Parent then table.remove(win._ambient,i)
+    else o.Position=UDim2.new(a.base.X.Scale,a.base.X.Offset+math.sin(t*a.speed+a.phase)*a.ampX,a.base.Y.Scale,a.base.Y.Offset+math.cos(t*a.speed*.83+a.phase)*a.ampY) end
+   end
+   for i=#win._hero,1,-1 do
+    local h=win._hero[i]
+    if not h.tile.Parent then table.remove(win._hero,i)
+    else
+     h.tile.Rotation=(h.tile.Rotation+(dt or 0)*16)%360
+     if h.ring then h.ring.Rotation=(h.ring.Rotation-(dt or 0)*8)%360 end
+     if h.ring2 then h.ring2.Rotation=(h.ring2.Rotation+(dt or 0)*5)%360 end
+     if h.ringStroke then h.ringStroke.Transparency=.5+.22*math.sin(t*1.8) end
+    end
+   end
+  end)
   local function row(page,h)
-   local r=mk('Frame',{BackgroundColor3=palette.Panel,BorderSizePixel=0,Size=UDim2.new(1,-4,0,h or 38)},page);corner(r,10);return r
+   local r=mk('Frame',{BackgroundColor3=palette.Panel,BackgroundTransparency=.15,BorderSizePixel=0,Size=UDim2.new(1,-4,0,h or 44)},page);corner(r,14);stroke(r,palette.Border,.55);return r
   end
   local headings={Home='Command center',Library='Explore modules',Settings='Your setup',Emotes='Choose an emote.',Animations='Movement animations.'}
   function win:Select(name)
-   if self.Dead or not self.Pages[name] then return end;self.Current=name
+   if self.Dead or not self.Pages[name] then return end
+   local previous=self.Current
+   self.Current=name
    heading.Text=headings[name] or name
    breadcrumb.Text=(title=='APEX ENGINE' and 'WORKSPACE' or 'CREATE')..'  /  '..string.upper(name)
-   for key,page in pairs(self.Pages) do
-    local active=key==name;page.Visible=active
-    self.Tabs[key].Button.BackgroundColor3=active and palette.Row or palette.Panel
-    self.Tabs[key].Button.TextColor3=active and palette.Accent or palette.Muted
-    self.Tabs[key].Outline.Transparency=active and .2 or 1
-    self.Tabs[key].Outline.Color=active and palette.Accent or palette.Border
-    self.Tabs[key].Marker.Visible=active
+   if api.Motion and TweenService and previous~=nil then
+    heading.Position=UDim2.new(headingBase.X.Scale,headingBase.X.Offset+12,headingBase.Y.Scale,headingBase.Y.Offset)
+    heading.TextTransparency=1
+    tween(heading,TweenInfo.new(.24,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=headingBase,TextTransparency=0})
+    breadcrumb.TextTransparency=1
+    tween(breadcrumb,TweenInfo.new(.24,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{TextTransparency=0})
+   end
+   local idx=1
+   for i,n in ipairs(names) do if n==name then idx=i end end
+   local targetX=navPad+(idx-1)*(tabW+tabGap)
+   if api.Motion and TweenService and previous~=nil then
+    tween(indicator,TweenInfo.new(.32,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.fromOffset(targetX,5)})
+   else
+    indicator.Position=UDim2.fromOffset(targetX,5)
+   end
+   for key,tab in pairs(self.Tabs) do
+    local active=key==name
+    tab.Text.TextColor3=active and palette.Bg or palette.Muted
+    tab.Icon.TextColor3=active and palette.Bg or palette.Muted
+   end
+   local activePage=self.Pages[name]
+   for _,p in pairs(self.Pages) do p.Visible=(p==activePage) end
+   if api.Motion and TweenService and previous~=nil and previous~=name then
+    local target=activePage.CanvasPosition
+    activePage.CanvasPosition=Vector2.new(target.X,math.max(0,target.Y-18))
+    tween(activePage,TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CanvasPosition=target})
+    cascade(activePage)
    end
   end
   for order,name in ipairs(names) do
-   local page=mk('ScrollingFrame',{Name=name,BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(208,102),Size=UDim2.new(1,-232,1,-157),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,ScrollingEnabled=true,ScrollingDirection=Enum.ScrollingDirection.Y,Active=true,ClipsDescendants=true,ScrollBarThickness=7,ScrollBarImageColor3=palette.Accent,Visible=false},root)
-   local pageLayout=mk('UIListLayout',{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder},page)
+   local page=mk('ScrollingFrame',{Name=name,BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(18,120),Size=UDim2.new(1,-36,1,-186),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.None,ScrollingEnabled=true,ScrollingDirection=Enum.ScrollingDirection.Y,Active=true,ClipsDescendants=true,ScrollBarThickness=5,ScrollBarImageColor3=palette.Accent,Visible=false},root)
+   local pageLayout=mk('UIListLayout',{Padding=UDim.new(0,12),SortOrder=Enum.SortOrder.LayoutOrder},page)
    local function syncCanvas()
     if win.Dead then return end
     local content=pageLayout.AbsoluteContentSize
@@ -219320,78 +219790,154 @@ return function(ctx)
    winConnect(pageLayout:GetPropertyChangedSignal('AbsoluteContentSize'),syncCanvas)
    syncCanvas()
    local icon=({Home='01',Library='02',Emotes='E',Settings='+'})[name] or string.format('%02d',order)
-   local b=mk('TextButton',{Name=name..'Tab',Text='  '..icon..'    '..name,Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=palette.Muted,TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=palette.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,42),LayoutOrder=order},nav);corner(b,9)
-   local line=stroke(b)
-   local marker=mk('Frame',{Name='SelectedMarker',BackgroundColor3=palette.Accent,BorderSizePixel=0,Position=UDim2.new(0,0,0.5,-12),Size=UDim2.fromOffset(3,24),Visible=false},b);corner(marker,2)
-   win.Pages[name]=page;win.Tabs[name]={Button=b,Outline=line,Marker=marker}
-   b.Activated:Connect(function() win:Select(name) end)
+   local b=mk('TextButton',{Name=name..'Tab',Text='',BackgroundColor3=palette.Row,BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(navPad+(order-1)*(tabW+tabGap),5),Size=UDim2.fromOffset(tabW,26),AutoButtonColor=false},nav)
+   local iconLabel=text(b,icon,10);iconLabel.Font=Enum.Font.GothamBold;iconLabel.TextColor3=palette.Muted;iconLabel.Position=UDim2.fromOffset(4,0);iconLabel.Size=UDim2.new(0,26,1,0);iconLabel.TextXAlignment=Enum.TextXAlignment.Center;iconLabel.TextYAlignment=Enum.TextYAlignment.Center
+   local nameLabel=text(b,name,13);nameLabel.Font=Enum.Font.GothamMedium;nameLabel.TextColor3=palette.Muted;nameLabel.Position=UDim2.fromOffset(16,0);nameLabel.Size=UDim2.new(1,-16,1,0);nameLabel.TextXAlignment=Enum.TextXAlignment.Center;nameLabel.TextYAlignment=Enum.TextYAlignment.Center
+   win.Pages[name]=page;win.Tabs[name]={Button=b,Icon=iconLabel,Text=nameLabel}
+   winConnect(b.Activated,function() win:Select(name) end)
+   winConnect(b.MouseEnter,function() if win.Current~=name then tween(b,TweenInfo.new(.15),{BackgroundTransparency=.75}) end end)
+   winConnect(b.MouseLeave,function() if win.Current~=name then tween(b,TweenInfo.new(.15),{BackgroundTransparency=1}) end end)
   end
   function win:Clear(page)
    for _,child in ipairs(page:GetChildren()) do if not child:IsA('UIListLayout') and not child:IsA('UIGridLayout') and not child:IsA('UIPadding') then child:Destroy() end end
   end
-  function win:Label(page,value,heading)
-   local r=row(page,heading and 30 or 48);r.AutomaticSize=Enum.AutomaticSize.Y;r.BackgroundTransparency=heading and 1 or 0
-   local label=text(r,value,heading and 10 or 12);label.Size=UDim2.new(1,-20,0,heading and 24 or 44);label.AutomaticSize=Enum.AutomaticSize.Y;if heading then label.TextColor3=palette.Accent;label.Font=Enum.Font.GothamBold end
+  function win:Label(page,value,headingFlag)
+   if headingFlag then
+    local r=mk('Frame',{BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,-4,0,26)},page)
+    local bar=mk('Frame',{BackgroundColor3=palette.Accent,BorderSizePixel=0,Position=UDim2.fromOffset(1,6),Size=UDim2.fromOffset(3,14)},r);corner(bar,2);gradient(bar,'Accent','Accent2',90)
+    local label=text(r,value,10);label.Font=Enum.Font.GothamBold;label.TextColor3=palette.Accent;label.Position=UDim2.fromOffset(12,0);label.Size=UDim2.new(1,-16,1,0);label.TextYAlignment=Enum.TextYAlignment.Center
+    textIn(label,enterDelay(page))
+    return {Instance=r,Set=function(_,v) label.Text=tostring(v) end}
+   end
+   local r=row(page,48);r.AutomaticSize=Enum.AutomaticSize.Y
+   mk('UIPadding',{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14),PaddingTop=UDim.new(0,10),PaddingBottom=UDim.new(0,10)},r)
+   local label=text(r,value,12);label.Position=UDim2.new();label.Size=UDim2.new(1,0,0,0);label.AutomaticSize=Enum.AutomaticSize.Y
+   fadeIn(r,enterDelay(page))
    return {Instance=r,Set=function(_,v) label.Text=tostring(v) end}
   end
   function win:Button(page,label,callback)
-   local b=mk('TextButton',{Name='Action',Text=tostring(label),Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=palette.Text,TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=palette.Row,BorderSizePixel=0,Size=UDim2.new(1,-4,0,38),AutoButtonColor=true,TextWrapped=true},page);corner(b,8);stroke(b,palette.Border)
-   mk('UIPadding',{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)},b)
-   b.MouseEnter:Connect(function()
-    if not api.Motion then return end
-    local service=game:GetService('TweenService')
-    if service then service:Create(b,TweenInfo.new(.12),{BackgroundTransparency=.16}):Play() end
+   local b=mk('TextButton',{Name='Action',Text=tostring(label),Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=palette.Text,TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=palette.Row,BackgroundTransparency=.08,BorderSizePixel=0,Size=UDim2.new(1,-4,0,42),AutoButtonColor=false,TextWrapped=true},page);corner(b,12)
+   local line=stroke(b,palette.Border,.5)
+   mk('UIPadding',{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,32)},b)
+   local chevron=text(b,'›',16);chevron.TextColor3=palette.Muted;chevron.Position=UDim2.new(1,-26,0,0);chevron.Size=UDim2.fromOffset(16,42);chevron.TextXAlignment=Enum.TextXAlignment.Center;chevron.TextYAlignment=Enum.TextYAlignment.Center
+   local hovered=false
+   winConnect(b.MouseEnter,function()
+    hovered=true
+    bindRole(line,'Color','Accent')
+    tween(line,TweenInfo.new(.15),{Transparency=.15,Color=palette.Accent})
+    tween(b,TweenInfo.new(.15),{BackgroundTransparency=.18})
+    tween(chevron,TweenInfo.new(.18,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.new(1,-21,0,0)})
    end)
-   b.MouseLeave:Connect(function() b.BackgroundTransparency=0 end)
-   b.Activated:Connect(function() if not win.Dead then local ok,err=pcall(callback);if not ok and ctx.Report then ctx.Report('Action error · '..tostring(err)) end end end)
+   winConnect(b.MouseLeave,function()
+    hovered=false
+    bindRole(line,'Color','Border')
+    tween(line,TweenInfo.new(.15),{Transparency=.5,Color=palette.Border})
+    tween(b,TweenInfo.new(.15),{BackgroundTransparency=.08})
+    tween(chevron,TweenInfo.new(.15),{Position=UDim2.new(1,-26,0,0)})
+   end)
+   winConnect(b.Activated,function()
+    if win.Dead then return end
+    b.BackgroundTransparency=.4
+    tween(b,TweenInfo.new(.25,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,0,false,.05),{BackgroundTransparency=hovered and .18 or .08})
+    local ok,err=pcall(callback);if not ok and ctx.Report then ctx.Report('Action error · '..tostring(err)) end
+   end)
+   fadeIn(b,enterDelay(page))
    return {Instance=b,Set=function(_,v) b.Text=tostring(v) end}
   end
   function win:ToggleControl(page,label,initial,callback)
-   local state=initial==true;local handle
-   local function show() if handle then handle:Set(label..'   '..(state and '● ON' or '○ OFF')) end end
-   handle=self:Button(page,label,function() state=not state;show();callback(state) end);show()
-   function handle:Get() return state end
-   function handle:Update(value) state=value==true;show() end
+   local state=initial==true
+   local r=row(page,46)
+   local line=r:FindFirstChildOfClass('UIStroke')
+   local caption=text(r,label,12);caption.Position=UDim2.fromOffset(16,0);caption.Size=UDim2.new(1,-84,1,0);caption.TextYAlignment=Enum.TextYAlignment.Center
+   local track=mk('Frame',{Name='SwitchTrack',BackgroundColor3=palette.Bg,BorderSizePixel=0,Size=UDim2.fromOffset(52,26),Position=UDim2.new(1,-66,.5,-13)},r);corner(track,13);local trackStroke=stroke(track,palette.Border,.4)
+   local led=mk('Frame',{Name='SwitchLed',BackgroundColor3=palette.Border,BorderSizePixel=0,Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(7,10)},track);corner(led,3)
+   local knob=mk('Frame',{Name='SwitchKnob',BackgroundColor3=palette.Text,BorderSizePixel=0,Size=UDim2.fromOffset(22,22),Position=UDim2.fromOffset(3,2)},track);corner(knob,11)
+   local hit=mk('TextButton',{Name='SwitchHit',Text='',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,1,0),AutoButtonColor=false},r)
+   local function paint(animate)
+    bindRole(track,'BackgroundColor3',state and 'Accent' or 'Bg')
+    track.BackgroundColor3=palette[state and 'Accent' or 'Bg']
+    bindRole(led,'BackgroundColor3',state and 'Accent2' or 'Border')
+    led.BackgroundColor3=palette[state and 'Accent2' or 'Border']
+    bindRole(trackStroke,'Color',state and 'Accent2' or 'Border')
+    trackStroke.Color=palette[state and 'Accent2' or 'Border']
+    local dest=UDim2.fromOffset(state and 27 or 3,2)
+    if animate and api.Motion and TweenService then TweenService:Create(knob,TweenInfo.new(.22,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=dest}):Play() else knob.Position=dest end
+   end
+   paint(false)
+   winConnect(hit.MouseEnter,function() if line then tween(line,TweenInfo.new(.15),{Transparency=.15}) end end)
+   winConnect(hit.MouseLeave,function() if line then tween(line,TweenInfo.new(.15),{Transparency=.55}) end end)
+   winConnect(hit.Activated,function()
+    if win.Dead then return end
+    state=not state;paint(true)
+    local ok,err=pcall(callback,state);if not ok and ctx.Report then ctx.Report('Action error · '..tostring(err)) end
+   end)
+   fadeIn(r,enterDelay(page))
+   local handle={Instance=r,Get=function() return state end,Update=function(_,value) state=value==true;paint(true) end,Set=function(_,v) caption.Text=tostring(v) end}
    return handle
   end
   function win:Input(page,label,initial,callback)
-   local r=row(page,42);local caption=text(r,label,11);caption.Size=UDim2.new(.45,-12,1,0)
-   local box=mk('TextBox',{Text=tostring(initial or ''),PlaceholderText='Type here',ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=palette.Text,PlaceholderColor3=palette.Muted,BackgroundColor3=palette.Bg,BorderSizePixel=0,Size=UDim2.new(.55,-12,0,30),Position=UDim2.new(.45,0,0,6)},r);corner(box,6)
-   box.FocusLost:Connect(function() if callback and not win.Dead then local ok,err=pcall(callback,box.Text);if not ok and ctx.Report then ctx.Report('Input error · '..tostring(err)) end end end)
+   local r=row(page,46);local caption=text(r,label,11);caption.TextColor3=palette.Muted;caption.Position=UDim2.fromOffset(16,0);caption.Size=UDim2.new(.38,-24,1,0);caption.TextYAlignment=Enum.TextYAlignment.Center
+   local box=mk('TextBox',{Text=tostring(initial or ''),PlaceholderText='Type here',ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=palette.Text,PlaceholderColor3=palette.Muted,BackgroundColor3=palette.Bg,BorderSizePixel=0,Size=UDim2.new(.62,-18,0,32),Position=UDim2.new(.38,4,.5,-16)},r);corner(box,16)
+   local line=stroke(box,palette.Border,.4)
+   winConnect(box.Focused,function() bindRole(line,'Color','Accent');tween(line,TweenInfo.new(.15),{Transparency=.1,Color=palette.Accent}) end)
+   winConnect(box.FocusLost,function()
+    bindRole(line,'Color','Border');tween(line,TweenInfo.new(.15),{Transparency=.4,Color=palette.Border})
+    if callback and not win.Dead then local ok,err=pcall(callback,box.Text);if not ok and ctx.Report then ctx.Report('Input error · '..tostring(err)) end end
+   end)
+   fadeIn(r,enterDelay(page))
    return {Instance=box,Get=function() return box.Text end,Set=function(_,v) box.Text=tostring(v) end}
   end
   function win:Search(page,label,callback)
    local handle=self:Input(page,label,'',nil)
    handle.Instance.PlaceholderText='Search by name, game or tag…'
-   handle.Instance:GetPropertyChangedSignal('Text'):Connect(function() if not self.Dead then callback(handle:Get()) end end)
+   winConnect(handle.Instance:GetPropertyChangedSignal('Text'),function() if not win.Dead then local ok,err=pcall(callback,handle:Get());if not ok and ctx.Report then ctx.Report('Search error · '..tostring(err)) end end end)
    return handle
   end
   function win:Primary(page,label,callback)
    local handle=self:Button(page,label,callback)
-   bindRole(handle.Instance,'BackgroundColor3','Accent');bindRole(handle.Instance,'TextColor3','Bg')
+   local inst=handle.Instance
+   inst.BackgroundTransparency=0
+   gradient(inst,'Accent','Accent2',20)
+   bindRole(inst,'TextColor3','Bg')
+   inst.TextColor3=palette.Bg
+   inst.Font=Enum.Font.GothamBold
    return handle
   end
   function win:Hero(page,eyebrow,title,description,action,callback)
-   local card=row(page,224);stroke(card,palette.Border)
-   local heroEdge=mk('Frame',{Name='HeroAccent',BackgroundColor3=palette.Accent,BorderSizePixel=0,Position=UDim2.fromOffset(0,22),Size=UDim2.new(0,4,1,-44)},card);corner(heroEdge,2)
-   local tag=text(card,string.upper(eyebrow),9);bindRole(tag,'TextColor3','Accent');tag.Position=UDim2.fromOffset(22,16);tag.Size=UDim2.new(1,-44,0,18)
-   local heading=text(card,title,27);heading.Font=Enum.Font.GothamBold;heading.Position=UDim2.fromOffset(26,46);heading.Size=UDim2.new(1,-52,0,44)
-   local body=text(card,description,12);bindRole(body,'TextColor3','Muted');body.Position=UDim2.fromOffset(26,100);body.Size=UDim2.new(1,-52,0,42)
-   local b=self:Primary(card,action,callback);b.Instance.Position=UDim2.fromOffset(26,165);b.Instance.Size=UDim2.fromOffset(214,39)
+   local card=row(page,248);glowStroke(card,'Accent','Accent2',.4)
+   local ring=mk('Frame',{Name='HeroRing',BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(1,-170,.5,-8),Size=UDim2.fromOffset(224,224)},card);mk('UICorner',{CornerRadius=UDim.new(.5,0)},ring);local ringStroke=mk('UIStroke',{Color=palette.Accent,Thickness=1.5,Transparency=.55},ring)
+   local ring2=mk('Frame',{Name='HeroRing2',BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),Position=ring.Position,Size=UDim2.fromOffset(152,152)},card);mk('UICorner',{CornerRadius=UDim.new(.5,0)},ring2);mk('UIStroke',{Color=palette.Accent2,Thickness=1,Transparency=.5},ring2)
+   local tile=mk('Frame',{Name='HeroOrb',BorderSizePixel=0,BackgroundTransparency=.08,AnchorPoint=Vector2.new(.5,.5),Position=ring.Position,Size=UDim2.fromOffset(76,76),Rotation=8},card);corner(tile,22);gradient(tile,'Accent','Accent2',35)
+   local tileText=text(tile,'N',32);tileText.Font=Enum.Font.GothamBold;tileText.TextColor3=palette.Bg;tileText.Position=UDim2.new();tileText.Size=UDim2.new(1,0,1,0);tileText.TextXAlignment=Enum.TextXAlignment.Center;tileText.TextYAlignment=Enum.TextYAlignment.Center
+   local chipA=mk('Frame',{Name='HeroChipA',BackgroundColor3=palette.Accent,BackgroundTransparency=.3,BorderSizePixel=0,Size=UDim2.fromOffset(14,14),Position=UDim2.new(1,-318,0,52),Rotation=18},card);corner(chipA,4)
+   local chipB=mk('Frame',{Name='HeroChipB',BackgroundColor3=palette.Accent2,BackgroundTransparency=.45,BorderSizePixel=0,Size=UDim2.fromOffset(10,10),Position=UDim2.new(1,-142,0,196),Rotation=-12},card);corner(chipB,3)
+   local chipC=mk('Frame',{Name='HeroChipC',BackgroundColor3=palette.Accent,BackgroundTransparency=.5,BorderSizePixel=0,Size=UDim2.fromOffset(8,8),Position=UDim2.new(1,-352,0,176)},card);corner(chipC,3)
+   table.insert(win._hero,{tile=tile,ring=ring,ring2=ring2,ringStroke=ringStroke})
+   table.insert(win._ambient,{obj=chipA,base=chipA.Position,ampX=7,ampY=6,speed=.9,phase=.7})
+   table.insert(win._ambient,{obj=chipB,base=chipB.Position,ampX=9,ampY=7,speed=.7,phase=2.9})
+   table.insert(win._ambient,{obj=chipC,base=chipC.Position,ampX=6,ampY=9,speed=1.1,phase=4.4})
+   local dotE=mk('Frame',{BackgroundColor3=palette.Accent2,BorderSizePixel=0,Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(24,23)},card);corner(dotE,3)
+   local tag=text(card,string.upper(tostring(eyebrow)),10);tag.Font=Enum.Font.GothamBold;bindRole(tag,'TextColor3','Accent');tag.Position=UDim2.fromOffset(38,17);tag.Size=UDim2.new(1,-340,0,18)
+   local headingHero=text(card,title,30);headingHero.Font=Enum.Font.GothamBold;headingHero.Position=UDim2.fromOffset(24,44);headingHero.Size=UDim2.new(1,-340,0,54);gradient(headingHero,'Text','Accent2',0)
+   local body=text(card,description,12);bindRole(body,'TextColor3','Muted');body.Position=UDim2.fromOffset(24,106);body.Size=UDim2.new(.6,-160,0,48)
+   local b=self:Primary(card,action,callback);b.Instance.Position=UDim2.fromOffset(24,172);b.Instance.Size=UDim2.fromOffset(216,44)
+   fadeIn(card,0);textIn(tag,.05);textIn(headingHero,.1);textIn(body,.15)
    return card
   end
   function win:Stats(page,values)
-   local frame=mk('Frame',{Name='WorkspaceStats',BackgroundTransparency=1,Size=UDim2.new(1,-4,0,78)},page)
+   local frame=mk('Frame',{Name='WorkspaceStats',BackgroundTransparency=1,Size=UDim2.new(1,-4,0,84)},page)
    for i,value in ipairs(values) do
-    local card=mk('Frame',{BackgroundColor3=palette.Panel,BorderSizePixel=0,Position=UDim2.new((i-1)/#values,(i-1)*3,0,0),Size=UDim2.new(1/#values,-8,1,0)},frame);corner(card,10);stroke(card)
-    local number=text(card,value[1],21);number.Font=Enum.Font.GothamBold;number.Position=UDim2.fromOffset(16,11);number.Size=UDim2.new(1,-32,0,28)
-    local label=text(card,value[2],9);bindRole(label,'TextColor3','Muted');label.Position=UDim2.fromOffset(16,45);label.Size=UDim2.new(1,-32,0,17)
+    local card=mk('Frame',{BackgroundColor3=palette.Panel,BackgroundTransparency=.1,BorderSizePixel=0,Position=UDim2.new((i-1)/#values,(i-1)*3,0,0),Size=UDim2.new(1/#values,-8,1,0)},frame);corner(card,16);stroke(card,palette.Border,.5)
+    local hair=mk('Frame',{BorderSizePixel=0,Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-32,0,2)},card);corner(hair,1);gradient(hair,'Accent','Accent2',0)
+    local number=text(card,value[1],24);number.Font=Enum.Font.GothamBold;number.Position=UDim2.fromOffset(16,14);number.Size=UDim2.new(1,-32,0,32);gradient(number,'Text','Accent2',0)
+    local label=text(card,string.upper(value[2]),9);bindRole(label,'TextColor3','Muted');label.Position=UDim2.fromOffset(16,52);label.Size=UDim2.new(1,-32,0,17)
+    fadeIn(card,(i-1)*.06)
    end
    return frame
   end
   function win:CardGrid(page)
    local frame=mk('Frame',{Name='ModuleGrid',BackgroundTransparency=1,Size=UDim2.new(1,-4,0,0),AutomaticSize=Enum.AutomaticSize.Y},page)
-   mk('UIGridLayout',{CellSize=UDim2.new(.5,-7,0,154),CellPadding=UDim2.fromOffset(10,10),SortOrder=Enum.SortOrder.LayoutOrder},frame)
+   mk('UIGridLayout',{CellSize=UDim2.new(.5,-7,0,154),CellPadding=UDim2.fromOffset(14,14),SortOrder=Enum.SortOrder.LayoutOrder},frame)
    return frame
   end
   function win:ModuleList(page)
@@ -219403,26 +219949,64 @@ return function(ctx)
    frame.Size=UDim2.new(1,-12,0,count>0 and count*154+math.max(0,count-1)*10 or 48)
   end
   function win:ModuleCard(page,spec)
-   local card=mk('Frame',{Name='ModuleCard',BackgroundColor3=palette.Panel,BorderSizePixel=0,Size=UDim2.new(1,-4,0,154)},page);corner(card,12);stroke(card)
-   local cardAccent=mk('Frame',{Name='CardAccent',BackgroundColor3=palette.Accent,BackgroundTransparency=.18,BorderSizePixel=0,Position=UDim2.fromOffset(0,20),Size=UDim2.new(0,3,1,-40)},card);corner(cardAccent,2)
-   local category=text(card,string.upper(spec.Category or 'UTILITY'),8);bindRole(category,'TextColor3','Muted');category.Position=UDim2.fromOffset(16,12);category.Size=UDim2.new(1,-58,0,17)
-   local name=text(card,spec.Name,16);name.Font=Enum.Font.GothamBold;name.Position=UDim2.fromOffset(16,38);name.Size=UDim2.new(1,-32,0,24);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
-   local info=text(card,spec.Description or 'Embedded module',10);bindRole(info,'TextColor3','Muted');info.Position=UDim2.fromOffset(16,68);info.Size=UDim2.new(1,-32,0,31);info.TextTruncate=Enum.TextTruncate.AtEnd
-   local favorite=mk('TextButton',{Name='Favorite',Text=spec.Favorite and '★' or '☆',TextSize=20,Font=Enum.Font.Gotham,BackgroundTransparency=1,TextColor3=spec.Favorite and palette.Accent or palette.Muted,Position=UDim2.new(1,-42,0,8),Size=UDim2.fromOffset(28,28)},card)
-   favorite.Activated:Connect(function() if not win.Dead and spec.OnFavorite then spec.OnFavorite() end end)
-   local badge=text(card,spec.Ready and 'API CHECK AVAILABLE' or 'MISSING REQUIRED API',8);bindRole(badge,'TextColor3',spec.Ready and 'Muted' or 'Accent');badge.Position=UDim2.fromOffset(16,117);badge.Size=UDim2.new(1,-120,0,20)
-   local launch=self:Primary(card,'Launch',function() if spec.OnLaunch then spec.OnLaunch() end end);launch.Instance.Name='LaunchModule';launch.Instance.Position=UDim2.new(1,-99,0,110);launch.Instance.Size=UDim2.fromOffset(83,30)
+   local card=mk('Frame',{Name='ModuleCard',BackgroundColor3=palette.Panel,BackgroundTransparency=.1,BorderSizePixel=0,Size=UDim2.new(1,-4,0,154)},page);corner(card,16);local line=stroke(card,palette.Border,.5)
+   local hair=mk('Frame',{BorderSizePixel=0,Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-32,0,2)},card);corner(hair,1)
+   if spec.Ready then gradient(hair,'Accent','Accent2',0) else hair.BackgroundColor3=palette.Border end
+   local tile=mk('Frame',{Name='CardIcon',BorderSizePixel=0,Size=UDim2.fromOffset(40,40),Position=UDim2.fromOffset(14,14)},card);corner(tile,12)
+   local tileScale=mk('UIScale',{},tile)
+   local tileText=text(tile,string.upper(string.sub(spec.Name or '?',1,1)),17);tileText.Font=Enum.Font.GothamBold;tileText.Position=UDim2.new();tileText.Size=UDim2.new(1,0,1,0);tileText.TextXAlignment=Enum.TextXAlignment.Center;tileText.TextYAlignment=Enum.TextYAlignment.Center
+   if spec.Ready then gradient(tile,'Accent','Accent2',35);tileText.TextColor3=palette.Bg else tile.BackgroundColor3=palette.Row;tileText.TextColor3=palette.Muted end
+   local name=text(card,spec.Name,16);name.Font=Enum.Font.GothamBold;name.Position=UDim2.fromOffset(64,16);name.Size=UDim2.new(1,-120,0,24);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
+   local catPill=mk('Frame',{Name='CategoryPill',BackgroundColor3=palette.Row,BackgroundTransparency=.35,BorderSizePixel=0,Position=UDim2.fromOffset(64,44),Size=UDim2.fromOffset(132,18)},card);corner(catPill,9)
+   local category=text(catPill,string.upper(spec.Category or 'UTILITY'),8);category.Font=Enum.Font.GothamBold;bindRole(category,'TextColor3','Muted');category.Position=UDim2.new();category.Size=UDim2.new(1,0,1,0);category.TextXAlignment=Enum.TextXAlignment.Center;category.TextYAlignment=Enum.TextYAlignment.Center;category.TextTruncate=Enum.TextTruncate.AtEnd
+   local info=text(card,spec.Description or 'Embedded module',10);bindRole(info,'TextColor3','Muted');info.Position=UDim2.fromOffset(14,74);info.Size=UDim2.new(1,-28,0,34)
+   local hit=mk('TextButton',{Name='CardHit',Text='',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,1,0),AutoButtonColor=false},card)
+   local favorite=mk('TextButton',{Name='Favorite',Text=spec.Favorite and '★' or '☆',TextSize=19,Font=Enum.Font.Gotham,BackgroundTransparency=1,TextColor3=spec.Favorite and palette.Accent or palette.Muted,Position=UDim2.new(1,-46,0,10),Size=UDim2.fromOffset(30,30),AutoButtonColor=false},card)
+   local favScale=mk('UIScale',{},favorite)
+   winConnect(favorite.Activated,function()
+    if win.Dead or not spec.OnFavorite then return end
+    favScale.Scale=.7;tween(favScale,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+    local ok,err=pcall(spec.OnFavorite);if not ok and ctx.Report then ctx.Report('Action error · '..tostring(err)) end
+   end)
+   local dotc=spec.Ready and palette.Accent2 or Color3.fromRGB(244,92,92)
+   local sdot=mk('Frame',{BackgroundColor3=dotc,BorderSizePixel=0,Size=UDim2.fromOffset(6,6),Position=UDim2.fromOffset(16,128)},card);corner(sdot,3)
+   local badge=text(card,spec.Ready and 'READY · API CHECK AVAILABLE' or 'UNSUPPORTED SCRIPT',8);badge.Font=Enum.Font.GothamBold;badge.TextColor3=spec.Ready and palette.Muted or dotc;badge.Position=UDim2.fromOffset(28,122);badge.Size=UDim2.new(1,-180,0,18)
+   local launch
+   if spec.Ready then
+    launch=self:Primary(card,'Launch',function() if spec.OnLaunch then spec.OnLaunch() end end)
+   else
+    launch=self:Button(card,'Unsupported',function() if ctx.Report then ctx.Report(spec.Why or 'Unsupported script on this executor') end end)
+   end
+   launch.Instance.Name='LaunchModule';launch.Instance.Position=UDim2.new(1,-108,0,110);launch.Instance.Size=UDim2.fromOffset(94,34)
+   winConnect(hit.MouseEnter,function()
+    bindRole(line,'Color','Accent')
+    tween(line,TweenInfo.new(.18),{Transparency=.12,Color=palette.Accent});tween(card,TweenInfo.new(.18),{BackgroundTransparency=.2})
+    tileScale.Scale=1.14;tween(tileScale,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+   end)
+   winConnect(hit.MouseLeave,function()
+    bindRole(line,'Color','Border')
+    tween(line,TweenInfo.new(.18),{Transparency=.5,Color=palette.Border});tween(card,TweenInfo.new(.18),{BackgroundTransparency=.1})
+   end)
+   fadeIn(card,enterDelay(page))
    return card
   end
   function win:EmoteCard(page,spec)
-   local card=row(page,78);card.Name='EmoteCard';stroke(card)
-   local chip=mk('Frame',{BackgroundColor3=palette.Row,BorderSizePixel=0,Position=UDim2.fromOffset(10,13),Size=UDim2.fromOffset(42,50)},card);corner(chip,9)
-   local letter=text(chip,string.sub(spec.Name,1,1),20);letter.Position=UDim2.new();letter.Size=UDim2.fromScale(1,1);letter.TextXAlignment=Enum.TextXAlignment.Center;bindRole(letter,'TextColor3','Accent')
-   local name=text(card,spec.Name,13);name.Font=Enum.Font.GothamMedium;name.Position=UDim2.fromOffset(64,14);name.Size=UDim2.new(1,-166,0,25);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
-   local meta=text(card,spec.Meta,9);bindRole(meta,'TextColor3','Muted');meta.Position=UDim2.fromOffset(64,43);meta.Size=UDim2.new(1,-156,0,16);meta.TextWrapped=false;meta.TextTruncate=Enum.TextTruncate.AtEnd
-   local favorite=mk('TextButton',{Name='FavoriteEmote',Text=spec.Favorite and '★' or '☆',Font=Enum.Font.Gotham,TextSize=18,TextColor3=spec.Favorite and palette.Accent or palette.Muted,BackgroundTransparency=1,Position=UDim2.new(1,-96,0,24),Size=UDim2.fromOffset(26,28)},card)
-   favorite.Activated:Connect(function() if not win.Dead and spec.OnFavorite then spec.OnFavorite() end end)
-   local play=self:Primary(card,'Play',function() if spec.OnPlay then spec.OnPlay() end end);play.Instance.Name='PlayEmote';play.Instance.Position=UDim2.new(1,-62,0,23);play.Instance.Size=UDim2.fromOffset(51,31)
+   local card=row(page,80);card.Name='EmoteCard'
+   local line=card:FindFirstChildOfClass('UIStroke')
+   local chip=mk('Frame',{BorderSizePixel=0,Position=UDim2.fromOffset(12,13),Size=UDim2.fromOffset(46,54)},card);corner(chip,12);gradient(chip,'Accent','Accent2',35)
+   local letter=text(chip,string.sub(spec.Name or '?',1,1),20);letter.Font=Enum.Font.GothamBold;letter.Position=UDim2.new();letter.Size=UDim2.fromScale(1,1);letter.TextXAlignment=Enum.TextXAlignment.Center;letter.TextYAlignment=Enum.TextYAlignment.Center;letter.TextColor3=palette.Bg
+   local name=text(card,spec.Name,13);name.Font=Enum.Font.GothamMedium;name.Position=UDim2.fromOffset(70,14);name.Size=UDim2.new(1,-192,0,25);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
+   local meta=text(card,spec.Meta,9);bindRole(meta,'TextColor3','Muted');meta.Position=UDim2.fromOffset(70,43);meta.Size=UDim2.new(1,-192,0,16);meta.TextWrapped=false;meta.TextTruncate=Enum.TextTruncate.AtEnd
+   local hit=mk('TextButton',{Name='CardHit',Text='',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,1,0),AutoButtonColor=false},card)
+   local favorite=mk('TextButton',{Name='FavoriteEmote',Text=spec.Favorite and '★' or '☆',Font=Enum.Font.Gotham,TextSize=18,TextColor3=spec.Favorite and palette.Accent or palette.Muted,BackgroundTransparency=1,Position=UDim2.new(1,-100,0,26),Size=UDim2.fromOffset(26,28),AutoButtonColor=false},card)
+   winConnect(favorite.Activated,function()
+    if win.Dead or not spec.OnFavorite then return end
+    local ok,err=pcall(spec.OnFavorite);if not ok and ctx.Report then ctx.Report('Action error · '..tostring(err)) end
+   end)
+   local play=self:Primary(card,'Play',function() if spec.OnPlay then spec.OnPlay() end end);play.Instance.Name='PlayEmote';play.Instance.Position=UDim2.new(1,-66,0,24);play.Instance.Size=UDim2.fromOffset(54,32)
+   winConnect(hit.MouseEnter,function() if line then bindRole(line,'Color','Accent');tween(line,TweenInfo.new(.18),{Transparency=.18,Color=palette.Accent}) end end)
+   winConnect(hit.MouseLeave,function() if line then bindRole(line,'Color','Border');tween(line,TweenInfo.new(.18),{Transparency=.55,Color=palette.Border}) end end)
+   fadeIn(card,enterDelay(page))
    return card
   end
 
@@ -219430,9 +220014,18 @@ return function(ctx)
    local host=mk('Frame',{Name='StudioColumns',BackgroundTransparency=1,Size=UDim2.new(1,-4,0,470)},page)
    local panes={}
    for i=1,2 do
-    local pane=mk('ScrollingFrame',{Name=i==1 and 'Controls' or 'Library',BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.new(i==1 and 0 or .37,i==1 and 0 or 8,0,0),Size=UDim2.new(i==1 and .37 or .63,-8,1,0),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,ScrollBarImageColor3=palette.Accent},host)
-    mk('UIListLayout',{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder},pane);panes[i]=pane
+    local pane=mk('ScrollingFrame',{Name=i==1 and 'Controls' or 'Library',BackgroundColor3=palette.Panel,BackgroundTransparency=.45,BorderSizePixel=0,Position=UDim2.new(i==1 and 0 or .34,i==1 and 0 or 10,0,0),Size=UDim2.new(i==1 and .34 or .66,-10,1,0),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,ScrollBarImageColor3=palette.Accent},host)
+    corner(pane,16);stroke(pane,pane.BackgroundColor3,.55);mk('UIPadding',{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12),PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12)},pane)
+    mk('UIListLayout',{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},pane);panes[i]=pane
    end
+   local function syncHost()
+    if win.Dead or not host.Parent then return end
+    local y=page.AbsoluteSize.Y
+    if y and y>140 then host.Size=UDim2.new(1,-4,0,math.max(400,y-20)) end
+   end
+   winConnect(page:GetPropertyChangedSignal('AbsoluteSize'),syncHost)
+   syncHost()
+   fadeIn(host,0)
    return panes[1],panes[2]
   end
   function win:Container(page,height)
@@ -219440,7 +220033,7 @@ return function(ctx)
    mk('UIListLayout',{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder},r);return r
   end
   local dragging=false;local startInput;local startPosition
-  top.InputBegan:Connect(function(event)
+  winConnect(header.InputBegan,function(event)
    if event.UserInputType==Enum.UserInputType.MouseButton1 or event.UserInputType==Enum.UserInputType.Touch then dragging=true;startInput=event.Position;startPosition=root.Position end
   end)
   winConnect(input.InputChanged,function(event)
@@ -219461,7 +220054,18 @@ return function(ctx)
    scale.Scale=math.min(1,math.max(.3,math.min((viewport.X-24)/width,(viewport.Y-24)/height)))
    root.Position=UDim2.new(.5,-width*scale.Scale/2,.5,-height*scale.Scale/2)
   end
-  win:Fit();win:Select(names[1]);return win
+  local cam0=world and world.CurrentCamera
+  if cam0 then winConnect(cam0:GetPropertyChangedSignal('ViewportSize'),function() if not win.Dead then win:Fit() end end) end
+  win:Fit();win:Select(names[1])
+  if api.Motion and TweenService then
+   local dest=root.Position
+   scale.Scale=.93
+   root.Position=dest+UDim2.fromOffset(0,18)
+   if root:IsA('CanvasGroup') then tween(root,TweenInfo.new(.38,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{GroupTransparency=0}) end
+   tween(scale,TweenInfo.new(.42,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+   tween(root,TweenInfo.new(.38,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=dest})
+  elseif root:IsA('CanvasGroup') then root.GroupTransparency=0 end
+  return win
  end
  function api:Destroy()
   if self.Dead then return end;self.Dead=true
@@ -219472,6 +220076,7 @@ return function(ctx)
 end
 
 end)()
+
 Factories.Compatibility=(function()
 -- Capability-based module gate: no executor-name allowlist and no child compile at boot.
 return function(ctx)
@@ -219484,7 +220089,14 @@ return function(ctx)
   end
   return value
  end
- local api={Cache={},Busy={},SourceBusy={}}
+ local function executorLabel()
+  local e=(getgenv and getgenv()) or _G
+  local r=type(e)=='table' and e.ApexExecutor or nil
+  local n=type(r)=='table' and r.Name or nil
+  if type(n)=='string' and n~='' then return n end
+  return 'Unknown executor'
+ end
+ local api={Cache={},Busy={},SourceBusy={},ProbeCache={}}
  function api:Check(item)
   local missing={}
   if item.SourceIndex and type(ctx.Compile)~='function' then table.insert(missing,'loadstring') end
@@ -219493,7 +220105,15 @@ return function(ctx)
    for path in group:gmatch('[^|]+') do if type(resolve(path))=='function' then found=true;break end end
    if not found then table.insert(missing,group) end
   end
-  if #missing>0 then return false,'Unsupported executor · missing: '..table.concat(missing,', ') end
+  if #missing>0 then return false,'Unsupported script · '..executorLabel()..' · missing: '..table.concat(missing,', ') end
+  if ctx.Probe then
+   local key=item.Id or tostring(item.SourceIndex)
+   if self.ProbeCache[key]==nil then
+    local ok,supported,reason=pcall(ctx.Probe,item)
+    self.ProbeCache[key]=(ok and supported) and true or ('Unsupported script · '..executorLabel()..' · '..tostring(ok and reason or supported))
+   end
+   if self.ProbeCache[key]~=true then return false,self.ProbeCache[key] end
+  end
   return true
  end
  function api:Launch(item)
@@ -219511,7 +220131,7 @@ return function(ctx)
   end
   if ctx.Probe then
    local ok,supported,reason=pcall(ctx.Probe,item)
-   if not ok or not supported then return finish(false,'Unsupported executor · '..tostring(ok and reason or supported)) end
+   if not ok or not supported then return finish(false,'Unsupported script · '..executorLabel()..' · '..tostring(ok and reason or supported)) end
   end
   if item.Run then
    local ok,err=pcall(item.Run);return finish(ok,ok and 'Opened' or ('Module error · '..tostring(err)))
@@ -228307,7 +228927,7 @@ return function(ctx)
  local frame=make('Frame',{Name='EgorFrame',Size=UDim2.new(0,300,0,380),Position=UDim2.new(0.5,-150,0.5,-190),BackgroundColor3=Color3.fromRGB(28,28,30),Active=true,Draggable=true},gui)
  corner(frame,12)
  make('UIStroke',{Color=Color3.fromRGB(60,60,60),Transparency=0.5},frame)
- make('TextLabel',{Name='Title',Size=UDim2.new(1,-20,0,18),Position=UDim2.new(0,10,0,6),BackgroundTransparency=1,Text='Web:nxpremium.github.io',Font=Enum.Font.Gotham,TextSize=12,TextColor3=Color3.fromRGB(200,200,200)},frame)
+ make('TextLabel',{Name='Title',Size=UDim2.new(1,-20,0,18),Position=UDim2.new(0,10,0,6),BackgroundTransparency=1,Text='Web: https://nxpremium.github.io/',Font=Enum.Font.Gotham,TextSize=12,TextColor3=Color3.fromRGB(200,200,200)},frame)
  local close=make('TextButton',{Name='Close',Size=UDim2.new(0,24,0,24),Position=UDim2.new(1,-30,0,6),Text='X',Font=Enum.Font.GothamBold,TextSize=14,TextColor3=Color3.new(1,1,1),BackgroundColor3=frame.BackgroundColor3},frame)
  corner(close,6)
  local function button(name,label,y)
@@ -228566,7 +229186,8 @@ local function favorite(item)
  State.Favorites[item.Id]=not State.Favorites[item.Id] or nil;Apex.SaveState();renderHub();refreshHome()
 end
 local function card(parent,item)
- return hub:ModuleCard(parent,{Name=item.Name,Category=item.Category,Description=item.Sub,Favorite=State.Favorites[item.Id]==true,Ready=compat:Check(item),OnLaunch=function() Apex.Launch(item) end,OnFavorite=function() favorite(item) end})
+ local ok,why=compat:Check(item)
+ return hub:ModuleCard(parent,{Name=item.Name,Category=item.Category,Description=item.Sub,Favorite=State.Favorites[item.Id]==true,Ready=ok,Why=why,OnLaunch=function() Apex.Launch(item) end,OnFavorite=function() favorite(item) end})
 end
 local homeContent=hub:Container(home)
 function refreshHome()
@@ -228837,11 +229458,51 @@ table.insert(Apex.Connections,UserInputService.InputBegan:Connect(function(event
  elseif event.KeyCode==Enum.KeyCode.F8 then if studio and not studio.Dead then studio:Toggle() else openStudio() end end
 end))
 Apex.UI.Gui=hub.Gui;Apex.UI.Main=hub.Root
+do local _e=(getgenv and getgenv()) or _G; if type(_e)=='table' then _e.ApexHubDestroy=function() _e.ApexHubDestroy=nil; if hub and not hub.Dead then pcall(function() hub:Destroy() end) end end end end
 Apex.ShowHub=function() hub:SetVisible(true) end;Apex.HideHub=function() hub:SetVisible(false) end
 refreshHome();renderHub()
+do local _e=(getgenv and getgenv()) or _G; local _r=type(_e)=='table' and _e.ApexExecutor or nil; if type(_r)=='table' and _r.Missing and #_r.Missing>0 then hub:SetStatus('Executor · '..tostring(_r.Name or 'Unknown')..' · missing '..table.concat(_r.Missing, ', ')..' · some features degraded') end end
 
 end
 ]============]
+-- Apex executor support check + auto-execute dedupe (runs on every boot).
+local _apexMissing = {}
+local function _apexReq(name, ok) if not ok then table.insert(_apexMissing, name) end end
+_apexReq('loadstring', type(loadstring) == 'function')
+_apexReq('writefile/readfile', type(writefile) == 'function' and type(readfile) == 'function')
+_apexReq('queue_on_teleport', type(queue_on_teleport) == 'function' or type(queueonteleport) == 'function')
+_apexReq('setclipboard', type(setclipboard) == 'function' or type(toclipboard) == 'function')
+_apexReq('VirtualInputManager', select(1, pcall(function() return game:GetService('VirtualInputManager') end)))
+_apexReq('TweenService', select(1, pcall(function() return game:GetService('TweenService') end)))
+local function _apexExecutorName()
+ if type(identifyexecutor) == 'function' then local _ok, _name = pcall(identifyexecutor); if _ok and type(_name) == 'string' and _name ~= '' then return _name end end
+ if type(getexecutorname) == 'function' then local _ok, _name = pcall(getexecutorname); if _ok and type(_name) == 'string' and _name ~= '' then return _name end end
+ if type(getexecutorversion) == 'function' then local _ok, _v = pcall(getexecutorversion); if _ok and type(_v) == 'string' and _v ~= '' then return 'Executor ' .. _v end end
+ if type(syn) == 'table' then return 'Synapse' end
+ return 'Unknown'
+end
+local _apexName = _apexExecutorName()
+local _apexSupported = type(loadstring) == 'function'
+if type(getgenv) == 'function' then
+ local _okEnv, _env = pcall(getgenv)
+ if _okEnv and type(_env) == 'table' then
+  _env.ApexExecutor = { Supported = _apexSupported, Missing = _apexMissing, Name = _apexName, At = os.clock() }
+  if _env.ApexHubDestroy then pcall(_env.ApexHubDestroy) end
+ end
+end
+if not _apexSupported then
+ warn('[Apex] Unsupported executor: loadstring is required but missing.')
+ pcall(function()
+  local _gui = Instance.new('ScreenGui'); _gui.Name = 'ApexUnsupported'; _gui.ResetOnSpawn = false; _gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling; _gui.DisplayOrder = 900
+  local _lbl = Instance.new('TextLabel'); _lbl.Size = UDim2.fromOffset(560, 110); _lbl.Position = UDim2.new(.5, -280, .5, -55)
+  _lbl.BackgroundColor3 = Color3.fromRGB(24, 10, 16); _lbl.TextColor3 = Color3.fromRGB(255, 128, 140)
+  _lbl.Font = Enum.Font.GothamBold; _lbl.TextSize = 20; _lbl.TextWrapped = true
+  _lbl.Text = 'APEX SCRIPT HUB\nUnsupported executor - this executor does not support loadstring, which Apex requires.'
+  _lbl.Parent = _gui; _gui.Parent = game:GetService('CoreGui')
+ end)
+ return
+end
+if #_apexMissing > 0 then print('[Apex] Executor check · ' .. _apexName .. ' · missing ' .. table.concat(_apexMissing, ', ') .. ' (some features degraded)') else print('[Apex] Executor check passed · ' .. _apexName) end
 local ok, err = false, 'writefile unavailable'
 if type(writefile) == 'function' then ok, err = pcall(writefile, 'ApexNovaHub_TSB_DOORS_Icons.lua', source) end
 if ok and type(readfile) == 'function' then
