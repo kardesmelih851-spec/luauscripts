@@ -219482,9 +219482,9 @@ return function(ctx)
  local TweenService=game:GetService('TweenService')
  local RunService=game:GetService('RunService')
  local themes={
-  Mint={Bg=Color3.fromRGB(6,7,12),Panel=Color3.fromRGB(13,15,24),Row=Color3.fromRGB(22,26,42),Border=Color3.fromRGB(42,48,70),Text=Color3.fromRGB(244,246,255),Muted=Color3.fromRGB(140,149,170),Accent=Color3.fromRGB(124,92,255),Accent2=Color3.fromRGB(34,211,238)},
-  Ice={Bg=Color3.fromRGB(5,9,17),Panel=Color3.fromRGB(11,17,31),Row=Color3.fromRGB(17,25,43),Border=Color3.fromRGB(34,48,72),Text=Color3.fromRGB(235,247,255),Muted=Color3.fromRGB(135,160,185),Accent=Color3.fromRGB(56,189,248),Accent2=Color3.fromRGB(45,212,191)},
-  Iris={Bg=Color3.fromRGB(10,6,16),Panel=Color3.fromRGB(18,11,30),Row=Color3.fromRGB(27,18,45),Border=Color3.fromRGB(52,34,78),Text=Color3.fromRGB(247,240,255),Muted=Color3.fromRGB(165,145,190),Accent=Color3.fromRGB(217,70,239),Accent2=Color3.fromRGB(124,92,255)}
+  Mint={Bg=Color3.fromRGB(0,0,0),Panel=Color3.fromRGB(8,8,10),Row=Color3.fromRGB(14,14,17),Border=Color3.fromRGB(24,24,28),Text=Color3.fromRGB(245,245,247),Muted=Color3.fromRGB(138,138,145),Accent=Color3.fromRGB(240,240,245),Accent2=Color3.fromRGB(148,148,156)},
+  Ice={Bg=Color3.fromRGB(2,2,4),Panel=Color3.fromRGB(6,8,12),Row=Color3.fromRGB(12,15,20),Border=Color3.fromRGB(24,28,36),Text=Color3.fromRGB(238,243,248),Muted=Color3.fromRGB(130,142,155),Accent=Color3.fromRGB(215,230,240),Accent2=Color3.fromRGB(120,135,150)},
+  Iris={Bg=Color3.fromRGB(4,2,6),Panel=Color3.fromRGB(9,7,13),Row=Color3.fromRGB(15,12,20),Border=Color3.fromRGB(30,24,38),Text=Color3.fromRGB(243,240,248),Muted=Color3.fromRGB(145,135,155),Accent=Color3.fromRGB(225,218,240),Accent2=Color3.fromRGB(140,128,165)}
  }
  local palette=themes.Mint
  local bindings=setmetatable({},{__mode='k'})
@@ -219606,6 +219606,21 @@ return function(ctx)
   end
   object.Parent=owner;return object
  end
+
+ local NEXUS_LOGO_ID = ""
+ local _NCS,_NCK do local _ok,_sn,_kn=pcall(function() return ColorSequence.new,ColorKeypoint.new end) if _ok and type(_sn)=='function' and type(_kn)=='function' then _NCS,_NCK=_sn,_kn end end -- LOGO: Roblox'a yukledigin N resminin ID'sini buraya yapistir, orn: "rbxassetid://123456789" (bos = cizim N logo)
+ local function addNexusLogo(parent,s,x,y)
+  if NEXUS_LOGO_ID ~= "" then
+   return mk('ImageLabel',{BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.fromOffset(s,s),Position=UDim2.fromOffset(x,y),Image=NEXUS_LOGO_ID,ScaleType=Enum.ScaleType.Fit},parent)
+  end
+  local function np(w,h,fx,fy,rot)
+   local f=mk('Frame',{BackgroundColor3=Color3.fromRGB(240,40,60),BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(w,h),Position=UDim2.fromOffset(x+s*fx,y+s*fy),Rotation=rot},parent)
+   if _NCS and _NCK then pcall(function() mk('UIGradient',{Color=_NCS(_NCK(0,Color3.fromRGB(255,60,70)),_NCK(1,Color3.fromRGB(255,130,30))),Rotation=-25},f) end) end
+   return f
+  end
+  np(s*.20,s*.66,.30,.5,10);np(s*.20,s*.66,.70,.5,10);np(s*.66,s*.20,.5,.5,68)
+  return nil
+ end
  local function corner(object,r) mk('UICorner',{CornerRadius=UDim.new(0,math.min(r or 12,18))},object) end
  local function stroke(object,color,transparency)
   return mk('UIStroke',{Color=color or palette.Border,Thickness=1,Transparency=transparency or .35},object)
@@ -219632,10 +219647,11 @@ return function(ctx)
   table.insert(win._ambient,{obj=glowB,base=glowB.Position,ampX=10,ampY=12,speed=.12,phase=2.1})
   -- Header (drag surface) + logo + right cluster
   local header=mk('Frame',{Name='HeaderBar',BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(0,0),Size=UDim2.new(1,0,0,64),Active=true},root)
-  local mark=mk('Frame',{Name='ApexMark',BorderSizePixel=0,Size=UDim2.fromOffset(38,38),Position=UDim2.fromOffset(18,13)},header);corner(mark,12);gradient(mark,'Accent','Accent2',35)
-  local markText=text(mark,'A',21);markText.Font=Enum.Font.GothamBold;markText.TextColor3=palette.Bg;markText.Position=UDim2.new();markText.Size=UDim2.new(1,0,1,0);markText.TextXAlignment=Enum.TextXAlignment.Center;markText.TextYAlignment=Enum.TextYAlignment.Center
-  local brand=text(header,'APEX',20);brand.Font=Enum.Font.GothamBold;brand.Position=UDim2.fromOffset(66,12);brand.Size=UDim2.fromOffset(150,24);gradient(brand,'Text','Accent2',0)
-  local edition=text(header,'N O V A  ·  P R E M I U M',8);edition.TextColor3=palette.Muted;edition.Position=UDim2.fromOffset(67,37);edition.Size=UDim2.fromOffset(150,14)
+  local mark=mk('Frame',{Name='NexusMark',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.fromOffset(38,38),Position=UDim2.fromOffset(18,13)},header)
+  addNexusLogo(mark,38,0,0)
+  -- (header N logo drawn above)
+  local brand=text(header,'NEXUS',20);brand.Font=Enum.Font.GothamBold;brand.Position=UDim2.fromOffset(66,12);brand.Size=UDim2.fromOffset(150,24);gradient(brand,'Text','Accent2',0)
+  local edition=text(header,'S C R I P T   H U B',8);edition.TextColor3=palette.Muted;edition.Position=UDim2.fromOffset(67,37);edition.Size=UDim2.fromOffset(150,14)
   local _env=(getgenv and getgenv()) or _G
   local _rep=type(_env)=='table' and _env.ApexExecutor or nil
   local _execLabelName=(type(_rep)=='table' and type(_rep.Name)=='string' and _rep.Name~='') and _rep.Name or 'Unknown'
@@ -219682,7 +219698,12 @@ return function(ctx)
     activity.TextTransparency=.65;tween(activity,TweenInfo.new(.25,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{TextTransparency=0})
    end
   end
-  local reopen=mk('TextButton',{Name='StudioDock',Text=title=='APEX ENGINE' and 'A  /  APEX NOVA' or 'E  /  STUDIO',Font=Enum.Font.GothamBold,TextSize=12,TextColor3=palette.Accent,BackgroundColor3=palette.Panel,BackgroundTransparency=.05,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,-85,1,-62),Size=UDim2.fromOffset(170,40),Visible=false,AutoButtonColor=false},gui);corner(reopen,20);glowStroke(reopen,'Accent','Accent2',.4)
+  local reopen=mk('TextButton',{Name='StudioDock',Text=title=='APEX ENGINE' and '' or 'E  /  STUDIO',Font=Enum.Font.GothamBold,TextSize=12,TextColor3=palette.Accent,BackgroundColor3=palette.Panel,BackgroundTransparency=.05,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,-85,1,-62),Size=UDim2.fromOffset(170,40),Visible=false,AutoButtonColor=false},gui);corner(reopen,20);glowStroke(reopen,'Accent','Accent2',.4)
+  if title=='APEX ENGINE' then
+   reopen.AnchorPoint=Vector2.new(0,0);reopen.Position=UDim2.fromOffset(10,10);reopen.Size=UDim2.fromOffset(44,44);reopen.Text='';reopen.BackgroundTransparency=1
+   local _ds=reopen:FindFirstChildOfClass('UIStroke');if _ds then _ds.Transparency=1 end
+   addNexusLogo(reopen,44,0,0)
+  end
   local reopenScale=mk('UIScale',{Scale=1},reopen)
   function win:SetVisible(on)
    if self.Dead then return end
@@ -219715,8 +219736,8 @@ return function(ctx)
    for i,value in ipairs(api.Windows) do if value==self then table.remove(api.Windows,i);break end end
    gui:Destroy()
   end
-  winConnect(reopen.MouseEnter,function() tween(reopen,TweenInfo.new(.15),{BackgroundTransparency=.25}) end)
-  winConnect(reopen.MouseLeave,function() tween(reopen,TweenInfo.new(.15),{BackgroundTransparency=.05}) end)
+  winConnect(reopen.MouseEnter,function() tween(reopen,TweenInfo.new(.15),{BackgroundTransparency=title=='APEX ENGINE' and 1 or .25}) end)
+  winConnect(reopen.MouseLeave,function() tween(reopen,TweenInfo.new(.15),{BackgroundTransparency=title=='APEX ENGINE' and 1 or .05}) end)
   winConnect(reopen.Activated,function() win:SetVisible(true) end)
   local pulses={dot,execDot}
   winConnect(RunService.Heartbeat,function(dt)
@@ -219733,7 +219754,7 @@ return function(ctx)
     local h=win._hero[i]
     if not h.tile.Parent then table.remove(win._hero,i)
     else
-     h.tile.Rotation=(h.tile.Rotation+(dt or 0)*16)%360
+     h.tile.Rotation=0
      if h.ring then h.ring.Rotation=(h.ring.Rotation-(dt or 0)*8)%360 end
      if h.ring2 then h.ring2.Rotation=(h.ring2.Rotation+(dt or 0)*5)%360 end
      if h.ringStroke then h.ringStroke.Transparency=.5+.22*math.sin(t*1.8) end
@@ -219860,6 +219881,7 @@ return function(ctx)
     led.BackgroundColor3=palette[state and 'Accent2' or 'Border']
     bindRole(trackStroke,'Color',state and 'Accent2' or 'Border')
     trackStroke.Color=palette[state and 'Accent2' or 'Border']
+    bindRole(knob,'BackgroundColor3',state and 'Bg' or 'Text');knob.BackgroundColor3=palette[state and 'Bg' or 'Text']
     local dest=UDim2.fromOffset(state and 27 or 3,2)
     if animate and api.Motion and TweenService then TweenService:Create(knob,TweenInfo.new(.22,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=dest}):Play() else knob.Position=dest end
    end
@@ -219907,8 +219929,8 @@ return function(ctx)
    local card=row(page,248);glowStroke(card,'Accent','Accent2',.4)
    local ring=mk('Frame',{Name='HeroRing',BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(1,-170,.5,-8),Size=UDim2.fromOffset(224,224)},card);mk('UICorner',{CornerRadius=UDim.new(.5,0)},ring);local ringStroke=mk('UIStroke',{Color=palette.Accent,Thickness=1.5,Transparency=.55},ring)
    local ring2=mk('Frame',{Name='HeroRing2',BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),Position=ring.Position,Size=UDim2.fromOffset(152,152)},card);mk('UICorner',{CornerRadius=UDim.new(.5,0)},ring2);mk('UIStroke',{Color=palette.Accent2,Thickness=1,Transparency=.5},ring2)
-   local tile=mk('Frame',{Name='HeroOrb',BorderSizePixel=0,BackgroundTransparency=.08,AnchorPoint=Vector2.new(.5,.5),Position=ring.Position,Size=UDim2.fromOffset(76,76),Rotation=8},card);corner(tile,22);gradient(tile,'Accent','Accent2',35)
-   local tileText=text(tile,'N',32);tileText.Font=Enum.Font.GothamBold;tileText.TextColor3=palette.Bg;tileText.Position=UDim2.new();tileText.Size=UDim2.new(1,0,1,0);tileText.TextXAlignment=Enum.TextXAlignment.Center;tileText.TextYAlignment=Enum.TextYAlignment.Center
+   local tile=mk('Frame',{Name='HeroOrb',BorderSizePixel=0,BackgroundTransparency=.08,AnchorPoint=Vector2.new(.5,.5),Position=ring.Position,Size=UDim2.fromOffset(76,76),Rotation=0},card);corner(tile,22);gradient(tile,'Accent','Accent2',35)
+   addNexusLogo(tile,76,0,0)
    local chipA=mk('Frame',{Name='HeroChipA',BackgroundColor3=palette.Accent,BackgroundTransparency=.3,BorderSizePixel=0,Size=UDim2.fromOffset(14,14),Position=UDim2.new(1,-318,0,52),Rotation=18},card);corner(chipA,4)
    local chipB=mk('Frame',{Name='HeroChipB',BackgroundColor3=palette.Accent2,BackgroundTransparency=.45,BorderSizePixel=0,Size=UDim2.fromOffset(10,10),Position=UDim2.new(1,-142,0,196),Rotation=-12},card);corner(chipB,3)
    local chipC=mk('Frame',{Name='HeroChipC',BackgroundColor3=palette.Accent,BackgroundTransparency=.5,BorderSizePixel=0,Size=UDim2.fromOffset(8,8),Position=UDim2.new(1,-352,0,176)},card);corner(chipC,3)
@@ -219952,10 +219974,64 @@ return function(ctx)
    local card=mk('Frame',{Name='ModuleCard',BackgroundColor3=palette.Panel,BackgroundTransparency=.1,BorderSizePixel=0,Size=UDim2.new(1,-4,0,154)},page);corner(card,16);local line=stroke(card,palette.Border,.5)
    local hair=mk('Frame',{BorderSizePixel=0,Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-32,0,2)},card);corner(hair,1)
    if spec.Ready then gradient(hair,'Accent','Accent2',0) else hair.BackgroundColor3=palette.Border end
-   local tile=mk('Frame',{Name='CardIcon',BorderSizePixel=0,Size=UDim2.fromOffset(40,40),Position=UDim2.fromOffset(14,14)},card);corner(tile,12)
+   local tile=mk('Frame',{Name='CardIcon',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.fromOffset(40,40),Position=UDim2.fromOffset(14,14)},card)
    local tileScale=mk('UIScale',{},tile)
-   local tileText=text(tile,string.upper(string.sub(spec.Name or '?',1,1)),17);tileText.Font=Enum.Font.GothamBold;tileText.Position=UDim2.new();tileText.Size=UDim2.new(1,0,1,0);tileText.TextXAlignment=Enum.TextXAlignment.Center;tileText.TextYAlignment=Enum.TextYAlignment.Center
-   if spec.Ready then gradient(tile,'Accent','Accent2',35);tileText.TextColor3=palette.Bg else tile.BackgroundColor3=palette.Row;tileText.TextColor3=palette.Muted end
+   local function cardLogo()
+    local n=string.lower(spec.Name or '')
+    local C=spec.Ready and palette.Accent or palette.Muted
+    local function part(w,h,dx,dy,rot,round,col)
+     local f=mk('Frame',{BackgroundColor3=col or C,BorderSizePixel=0,Size=UDim2.fromOffset(w,h),Position=UDim2.fromOffset(20+dx-w/2,20+dy-h/2),Rotation=rot or 0},tile)
+     if round then corner(f,math.min(w,h)/2) end
+     return f
+    end
+    local function circ(d,dx,dy,col) return part(d,d,dx,dy,0,true,col) end
+    if string.find(n,'emote',1,true) or string.find(n,'animation',1,true) then
+     circ(12,-3,7);part(3,20,3,-2);part(9,3,6,-11,-18)
+    elseif string.find(n,'egor',1,true) or string.find(n,'speed',1,true) then
+     part(22,3,-1,-6);part(16,3,-4,0);part(10,3,-7,6)
+    elseif string.find(n,'blade',1,true) then
+     part(24,3,0,0,45);part(24,3,0,0,-45)
+    elseif string.find(n,'rivals',1,true) or string.find(n,'rage',1,true) or string.find(n,'aim',1,true) then
+     circ(24,0,0);circ(15,0,0,palette.Panel);circ(6,0,0)
+    elseif string.find(n,'tsb',1,true) or string.find(n,'strongest',1,true) then
+     part(15,15,0,0,45)
+    elseif string.find(n,'mm2',1,true) or string.find(n,'mystery',1,true) then
+     circ(10,-5,-4);circ(10,5,-4);part(13,13,0,4,45)
+    elseif string.find(n,'doors',1,true) then
+     part(16,24,0,0);part(11,19,0,1,0,false,palette.Panel);circ(3,4,1)
+    elseif string.find(n,'brookhaven',1,true) then
+     circ(9,0,-7);part(17,12,0,7,0,true)
+    elseif string.find(n,'disaster',1,true) or string.find(n,'nds',1,true) then
+     part(4,13,0,-3,0,true);circ(4,0,8)
+    elseif string.find(n,'antiafk',1,true) or string.find(n,'anti afk',1,true) then
+     circ(22,0,0);circ(17,0,0,palette.Panel);part(3,9,0,-4);part(3,7,3,2,55)
+    elseif string.find(n,'fullbright',1,true) then
+     circ(10,0,0)
+     for i=0,7 do local a=math.rad(i*45);part(3,6,math.cos(a)*11,math.sin(a)*11,i*45+90) end
+    elseif string.find(n,'god',1,true) then
+     part(20,6,0,0);part(6,20,0,0)
+    elseif string.find(n,'esp',1,true) then
+     part(26,15,0,0,0,true);circ(9,0,0,palette.Panel);circ(3.5,0,0)
+    elseif string.find(n,'admin',1,true) or string.find(n,'terminal',1,true) then
+     part(24,18,0,0);part(19,13,0,0,0,false,palette.Panel);part(11,3,-3,-3);part(7,3,-5,3)
+    elseif string.find(n,'touch',1,true) then
+     part(15,11,0,6,0,true)
+     for _,fx in ipairs({-6,-2,2,6}) do part(3,10,fx,-3) end
+    elseif string.find(n,'fling',1,true) then
+     circ(20,0,0);circ(13,0,0,palette.Panel);circ(5,0,0)
+    elseif string.find(n,'jump',1,true) or string.find(n,'fly',1,true) then
+     part(13,3,-5,-5,-40);part(13,3,5,-5,40);part(13,3,-5,3,-40);part(13,3,5,3,40)
+    elseif string.find(n,'teleport',1,true) then
+     part(11,3,-5,-4,-40);part(11,3,-5,4,40);part(11,3,4,-4,-40);part(11,3,4,4,40)
+    elseif string.find(n,'blox',1,true) or string.find(n,'fruit',1,true) then
+     circ(16,0,2);part(3,6,2,-8,15);part(8,3,6,-9,-30,true)
+    elseif string.find(n,'unc',1,true) or string.find(n,'test',1,true) then
+     part(10,3,-4,2,45);part(17,3,4,-1,-50)
+    else
+     part(8,8,-6,-6);part(8,8,6,-6);part(8,8,-6,6);part(8,8,6,6)
+    end
+   end
+   cardLogo()
    local name=text(card,spec.Name,16);name.Font=Enum.Font.GothamBold;name.Position=UDim2.fromOffset(64,16);name.Size=UDim2.new(1,-120,0,24);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
    local catPill=mk('Frame',{Name='CategoryPill',BackgroundColor3=palette.Row,BackgroundTransparency=.35,BorderSizePixel=0,Position=UDim2.fromOffset(64,44),Size=UDim2.fromOffset(132,18)},card);corner(catPill,9)
    local category=text(catPill,string.upper(spec.Category or 'UTILITY'),8);category.Font=Enum.Font.GothamBold;bindRole(category,'TextColor3','Muted');category.Position=UDim2.new();category.Size=UDim2.new(1,0,1,0);category.TextXAlignment=Enum.TextXAlignment.Center;category.TextYAlignment=Enum.TextYAlignment.Center;category.TextTruncate=Enum.TextTruncate.AtEnd
@@ -219993,8 +220069,14 @@ return function(ctx)
   function win:EmoteCard(page,spec)
    local card=row(page,80);card.Name='EmoteCard'
    local line=card:FindFirstChildOfClass('UIStroke')
-   local chip=mk('Frame',{BorderSizePixel=0,Position=UDim2.fromOffset(12,13),Size=UDim2.fromOffset(46,54)},card);corner(chip,12);gradient(chip,'Accent','Accent2',35)
-   local letter=text(chip,string.sub(spec.Name or '?',1,1),20);letter.Font=Enum.Font.GothamBold;letter.Position=UDim2.new();letter.Size=UDim2.fromScale(1,1);letter.TextXAlignment=Enum.TextXAlignment.Center;letter.TextYAlignment=Enum.TextYAlignment.Center;letter.TextColor3=palette.Bg
+   local chip=mk('Frame',{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(12,13),Size=UDim2.fromOffset(46,54)},card)
+   local function chipPart(w,h,x,y,rot,round)
+     local f=mk('Frame',{BackgroundColor3=palette.Accent,BorderSizePixel=0,Size=UDim2.fromOffset(w,h),Position=UDim2.fromOffset(x,y),Rotation=rot or 0},chip)
+     if round then corner(f,math.min(w,h)/2) end
+     return f
+    end
+    chipPart(14,14,9,33,0,true);chipPart(4,27,21,13);chipPart(17,5,21,7,-14)
+    chipPart(11,11,27,36,0,true);chipPart(4,22,36,19)
    local name=text(card,spec.Name,13);name.Font=Enum.Font.GothamMedium;name.Position=UDim2.fromOffset(70,14);name.Size=UDim2.new(1,-192,0,25);name.TextWrapped=false;name.TextTruncate=Enum.TextTruncate.AtEnd
    local meta=text(card,spec.Meta,9);bindRole(meta,'TextColor3','Muted');meta.Position=UDim2.fromOffset(70,43);meta.Size=UDim2.new(1,-192,0,16);meta.TextWrapped=false;meta.TextTruncate=Enum.TextTruncate.AtEnd
    local hit=mk('TextButton',{Name='CardHit',Text='',BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,1,0),AutoButtonColor=false},card)
@@ -228448,7 +228530,7 @@ local PlayerGui=LocalPlayer:FindFirstChildOfClass('PlayerGui') or LocalPlayer:Wa
 local parent=PlayerGui
 if type(gethui)=='function' then local ok,p=pcall(gethui);if ok and typeof(p)=='Instance' then parent=p end end
 if not parent then warn('Apex Engine: UI parent unavailable');return end
-local C={Cyan=Color3.fromRGB(0,220,242),Purple=Color3.fromRGB(0,220,242),Orange=Color3.fromRGB(255,160,80),Red=Color3.fromRGB(255,90,100),Green=Color3.fromRGB(70,220,160),Amber=Color3.fromRGB(255,190,90),Gold=Color3.fromRGB(255,210,110)}
+local C={Cyan=Color3.fromRGB(0,220,242),Purple=Color3.fromRGB(168,85,247),Orange=Color3.fromRGB(255,160,80),Red=Color3.fromRGB(255,90,100),Green=Color3.fromRGB(70,220,160),Amber=Color3.fromRGB(255,190,90),Gold=Color3.fromRGB(255,210,110)}
 local State={Favorites={},Stats={},Recent={},Settings={PersistState=true}}
 local Apex={Version='Nova 1.16',Sources=Env.APEX_SOURCES,Registry={},ById={},Runtime={Dead=false},UI={},Connections={}}
 Env.ApexStudio=Apex;Env.ApexEngine=Apex
