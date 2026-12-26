@@ -1,4 +1,3 @@
-
 -- Nexus Premium Ultimate Hub (Jerk mid-fix)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -346,17 +345,35 @@ end)
 
 BangV2Btn.MouseButton1Click:Connect(function()
 	if not guiUnlocked then return end
-	warn("[Nexus Premium Hub] Bang V2 · offline build — remote fetching disabled")
+	local r15 = isR15(player)
+	local url = r15
+		and "https://raw.githubusercontent.com/NexusPremiumDev/Scripting/refs/heads/main/bang%20r15"
+		or "https://raw.githubusercontent.com/NexusPremiumDev/Scripting/refs/heads/main/bang%20r6"
+	pcall(function()
+		loadstring(game:HttpGet(url))()
+	end)
 end)
 
 GetBangBtn.MouseButton1Click:Connect(function()
 	if not guiUnlocked then return end
-	warn("[Nexus Premium Hub] Get Bang · offline build — remote fetching disabled")
+	local r15 = isR15(player)
+	local url = r15
+		and "https://raw.githubusercontent.com/NexusPremiumDev/Scripting/refs/heads/main/get%20bang%20r15"
+		or "https://raw.githubusercontent.com/NexusPremiumDev/Scripting/refs/heads/main/get%20bang%20r6"
+	pcall(function()
+		loadstring(game:HttpGet(url))()
+	end)
 end)
 
 SuckBtn.MouseButton1Click:Connect(function()
 	if not guiUnlocked then return end
-	warn("[Nexus Premium Hub] Suck · offline build — remote fetching disabled")
+	local r15 = isR15(player)
+	local url = r15
+		and "https://raw.githubusercontent.com/NexusPremiumDev/Scripting/refs/heads/main/suck%20r15"
+		or "https://raw.githubusercontent.com/NexusPremiumDev/Scripting/refs/heads/main/suck%20r6"
+	pcall(function()
+		loadstring(game:HttpGet(url))()
+	end)
 end)
 
 local function openGUI()
