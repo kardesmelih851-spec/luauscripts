@@ -1,3 +1,171 @@
+-- ============================  NEXUS PREMIUM  ============================
+-- Acilista konsola basilir. Ayni oturumda 2. kez basilmaz (guard).
+if not (getgenv and getgenv().NexusBannerPrinted) then
+    if getgenv then getgenv().NexusBannerPrinted = true end
+    local NEXUS_ASCII = {
+        "███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗    ██████╗ ██████╗ ███████╗███╗   ███╗██╗██╗   ██╗███╗   ███╗",
+        "████╗  ██║██╔════╝╚██╗██╔╝██║   ██║██╔════╝    ██╔══██╗██╔══██╗██╔════╝████╗ ████║██║██║   ██║████╗ ████║",
+        "██╔██╗ ██║█████╗   ╚███╔╝ ██║   ██║███████╗    ██████╔╝██████╔╝█████╗  ██╔████╔██║██║██║   ██║██╔████╔██║",
+        "██║╚██╗██║██╔══╝   ██╔██╗ ██║   ██║╚════██║    ██╔═══╝ ██╔══██╗██╔══╝  ██║╚██╔╝██║██║██║   ██║██║╚██╔╝██║",
+        "██║ ╚████║███████╗██╔╝ ██╗╚██████╔╝███████║    ██║     ██║  ██║███████╗██║ ╚═╝ ██║██║╚██████╔╝██║ ╚═╝ ██║",
+        "╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝    ╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝     ╚═╝╚═╝ ╚═════╝ ╚═╝     ╚═╝",
+    }
+    for _, _line in ipairs(NEXUS_ASCII) do
+        pcall(print, _line)
+    end
+    pcall(print, "")
+    pcall(print, "  NEXUS PREMIUM  ·  v3  ·  RivalsKillerUltra  ·  build R219")
+    pcall(print, "  Ragebot > RAGE MOTION / RAGE ANIMATIONS   |   Aim Control > DAMAGE NUMBERS")
+    pcall(print, "")
+end
+-- =========================================================================
+
+-- ==================== NEXUS COMBAT FX (shared state + UI) ====================
+-- Runs BEFORE the menu is built: it only holds defaults and the widget builder.
+--  * Aim Control  -> "DAMAGE · NUMBERS"
+--  * Ragebot      -> "RAGE · ANIMATIONS"  (single master toggle)
+-- English only.  No extra tab, no floating panel.
+do
+    local fx = getgenv().NexusFX
+    if type(fx) ~= "table" then fx = {} end
+    getgenv().NexusFX = fx
+
+    local defaults = {
+        -- damage numbers (Aim Control)
+        dmgNum = true,
+        dmgScale = 1.1,
+        dmgColor = "Accent",
+        dmgOutline = true,
+        -- combat visuals (Ragebot)
+    }
+
+    local S = fx.State
+    if type(S) ~= "table" then S = {} end
+    for k, v in pairs(defaults) do
+        if S[k] == nil then S[k] = v end
+    end
+    fx.State = S
+
+    -- ---- rage motion state (engine loads later) ----
+    local mv = getgenv().NexusRageMove
+    if type(mv) ~= "table" then mv = {} end
+    getgenv().NexusRageMove = mv
+
+    local mvDefaults = { motion = true }
+    local MS = mv.State
+    if type(MS) ~= "table" then MS = {} end
+    for k, v in pairs(mvDefaults) do
+        if MS[k] == nil then MS[k] = v end
+    end
+    mv.State = MS
+
+    -- ---- kill fx state (engine loads later) ----
+    local kf = getgenv().NexusKillFX
+    if type(kf) ~= "table" then kf = {} end
+    getgenv().NexusKillFX = kf
+
+    local kfDefaults = {
+        animations = true,   -- tek ana anahtar
+        skyDur = 5,          -- rainbow sky suresi (script ayarliyor)
+        intensity = 3,       -- partikul yogunlugu (script ayarliyor)
+    }
+    local KS = kf.State
+    if type(KS) ~= "table" then KS = {} end
+    for k, v in pairs(kfDefaults) do
+        if KS[k] == nil then KS[k] = v end
+    end
+    kf.State = KS
+
+    -- ---- anti melee state (engine loads later) ----
+    local am = getgenv().NexusAntiMelee
+    if type(am) ~= "table" then am = {} end
+    getgenv().NexusAntiMelee = am
+
+    local amDefaults = { antimelee = true }
+    local AS = am.State
+    if type(AS) ~= "table" then AS = {} end
+    for k, v in pairs(amDefaults) do
+        if AS[k] == nil then AS[k] = v end
+    end
+    am.State = AS
+
+    getgenv().NexusFX_UI = function(mode, grid)
+        if grid == nil then return end
+
+        local ok, err = pcall(function()
+            if mode == "aim" then
+                local sec = grid:AddSection({ Title = "DAMAGE · NUMBERS", Side = "right" })
+
+                sec:AddToggle({
+                    Label = "Damage numbers",
+                    Default = S.dmgNum == true,
+                    OnChanged = function(v) S.dmgNum = (v == true) end,
+                })
+                sec:AddSlider({
+                    Label = "Number scale",
+                    Min = 0.5, Max = 2.5, Step = 0.1,
+                    Default = S.dmgScale,
+                    Suffix = "x",
+                    OnChanged = function(v) S.dmgScale = tonumber(v) or 1.1 end,
+                })
+                sec:AddDropdown({
+                    Label = "Number color",
+                    Options = { "Accent", "Damage", "White" },
+                    Default = S.dmgColor,
+                    OnChanged = function(v) S.dmgColor = tostring(v) end,
+                })
+                sec:AddToggle({
+                    Label = "Number outline",
+                    Default = S.dmgOutline == true,
+                    OnChanged = function(v) S.dmgOutline = (v == true) end,
+                })
+            elseif mode == "kill" then
+                local sec = grid:AddSection({ Title = "RAGE · ANIMATIONS", Side = "right" })
+
+                -- Tek anahtar: acinca butun animasyonlar devreye girer.
+                sec:AddToggle({
+                    Label = "Rage animations",
+                    Default = KS.animations ~= false,
+                    OnChanged = function(v) KS.animations = (v == true) end,
+                })
+            elseif mode == "music" then
+                local sec = grid:AddSection({ Title = "RAGE · MUSIC", Side = "right" })
+
+                sec:AddToggle({
+                    Label = "Rage music",
+                    Default = true,
+                    OnChanged = function(v)
+                        local m = getgenv().NexusMusic
+                        if type(m) ~= "table" then m = { State = {} }; getgenv().NexusMusic = m end
+                        if type(m.State) ~= "table" then m.State = {} end
+                        m.State.music = (v == true)
+                    end,
+                })
+            elseif mode == "anti" then
+                local sec = grid:AddSection({ Title = "ANTI · MELEE", Side = "right" })
+
+                sec:AddToggle({
+                    Label = "Anti melee",
+                    Default = AS.antimelee ~= false,
+                    OnChanged = function(v) AS.antimelee = (v == true) end,
+                })
+            elseif mode == "motion" then
+                local sec = grid:AddSection({ Title = "RAGE · MOTION", Side = "right" })
+
+                sec:AddToggle({
+                    Label = "Rage motion",
+                    Default = MS.motion ~= false,
+                    OnChanged = function(v) MS.motion = (v == true) end,
+                })
+            end
+        end)
+
+        if not ok then
+            pcall(warn, "[Nexus] combat fx ui: " .. tostring(err))
+        end
+    end
+end
+
 --!nocheck
 --!native
 
@@ -2265,7 +2433,7 @@ do
             }, true)
             bc:AddDropdown{
                 Label = 'Mode',
-                Options = {'Mode V1', 'Mode V2'},
+                Options = {'Mode V1', 'Mode V2', 'Mode V3'},
                 Config = {'Ragebot', 'Mode'},
                 Default = (function()
                     local g = (getgenv and getgenv()) or _G
@@ -2363,7 +2531,7 @@ do
             }, true)
             a1:AddDropdown{
                 Label = 'Mode',
-                Options = {'Mode V1', 'Mode V2'},
+                Options = {'Mode V1', 'Mode V2', 'Mode V3'},
                 Config = {'Ragebot', 'Mode'},
                 Default = (function()
                     local g = (getgenv and getgenv()) or _G
@@ -8471,8 +8639,6 @@ do
             TabHighlight = Color3.fromRGB(145, 110, 255),
             TabShadow = Color3.fromRGB(25, 22, 32),
         }
-        for _nk, _nv in next, NEXUS_PAL do ar[_nk] = _nv end
-
         local function fn36(av, aw)
             local ax = #av
 
@@ -8650,8 +8816,15 @@ do
             end
         end
 
+        do
+            -- varsayilan tema = NEXUS mor paleti (v24). Default butonu da buna doner.
+            local _nxDef = {}
+            for _nxK, _nxV in next, NEXUS_PAL do _nxDef[_nxK] = _nxV end
+            if getgenv then getgenv().NexusThemeDefaults = _nxDef end
+            for _nxK, _nxV in next, NEXUS_PAL do ar[_nxK] = _nxV end
+        end
+
         au.refresh = function(ay, az)
-            if NEXUS_PAL[ay] ~= nil then az = NEXUS_PAL[ay] end -- NEXUS v24
             fn38(ay, az)
 
             if ay == 'Background' then
@@ -10594,7 +10767,7 @@ do
             aS.BorderSizePixel = 0
             aS.TextSize = 14
             aS.TextXAlignment = Enum.TextXAlignment.Left
-            aS.ClearTextOnFocus = true
+            aS.ClearTextOnFocus = false
             aS.Active = (true)
             aS.Parent = aP
             aL.SearchInput = aS
@@ -17308,7 +17481,7 @@ do
 
             local aL = Instance.new'UISizeConstraint'
 
-            aL.MinSize = Vector2.new(math.min(aC.MaxWidth + (12), (80)), aJ)
+            aL.MinSize = Vector2.new(math.clamp(aC.MaxWidth, 150, aC.MaxWidth + 12), aJ)
             aL.MaxSize = Vector2.new(aC.MaxWidth + 12, aJ)
             aL.Parent = aK
 
@@ -17335,15 +17508,25 @@ do
             aO.AnchorPoint = Vector2.new(0, 0.5)
             aO.BorderSizePixel = 0
             aO.BackgroundTransparency = (1)
-            aO.Position = UDim2.new(0, 5, (0.5), 0)
-            aO.AutomaticSize = Enum.AutomaticSize.XY
+            aO.Position = UDim2.new(0, 7, (0.5), 0)
+            aO.TextXAlignment = Enum.TextXAlignment.Left
+            aO.TextWrapped = false
+            aO.AutomaticSize = Enum.AutomaticSize.None
+            aO.Size = UDim2.new(1, -12, 1, 0)
             aO.TextSize = (14)
-            aO.Selectable = (false)
+            aO.Active = true
+            aO.TextEditable = true
+            aO.Selectable = (true)
             aO.Active = (true)
 
             aE.Batch:Bind(aO, 'TextColor3', 'TextColor')
 
             aO.Parent = aK
+            aO.InputBegan:Connect(function(v)
+                if v.UserInputType == Enum.UserInputType.MouseButton1 or v.UserInputType == Enum.UserInputType.Touch then
+                    task.defer(function() pcall(function() aO:CaptureFocus() end) end)
+                end
+            end)
 
             local aP = Instance.new'UIPadding'
 
@@ -17358,18 +17541,18 @@ do
             local aQ = TweenInfo.new(0.05, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, (0), false, 0)
 
             local function fn36(aR)
-                if aO.TextSize ~= 16 then
-                    aO.TextSize = 16
+                if aO.TextSize ~= 14 then
+                    aO.TextSize = 14
                 end
 
                 local aS = aO.AbsoluteSize.X
 
                 if aC.MaxWidth < aS then
-                    aO.TextSize = math.max(math.floor((14) * aC.MaxWidth / aS), 8)
+                    aO.TextSize = math.max(math.floor((13) * aC.MaxWidth / aS), 10)
                     aS = aC.MaxWidth
                 end
 
-                local aT = UDim2.fromOffset(aS + 12, aJ)
+                local aT = UDim2.fromOffset(math.max(aS + 14, 96), aJ)
 
                 if aR then
                     aI:Tween(aK, {Size = aT}, aQ)
@@ -17396,7 +17579,17 @@ do
                 })
 
                 if aC.FocusLostOnly then
-                    aC:Set(aO.Text)
+                    aC:Set((tostring(aO.Text):gsub('^%s+', ''):gsub('%s+$', '')))
+                end
+            end)
+            aE.Trove:Connect(aO.InputBegan, function(aR)
+                if aR.KeyCode == Enum.KeyCode.Escape then
+                    aO.Text = tostring(aC.Value or '')
+                    aO:ReleaseFocus()
+                elseif aR.KeyCode == Enum.KeyCode.A
+                    and game:GetService('UserInputService'):IsKeyDown(Enum.KeyCode.LeftControl) then
+                    aO.CursorPosition = 1
+                    aO.SelectionStart = #aO.Text + 1
                 end
             end)
             aE.Trove:Connect(aC.ValueChanged, function(aR)
@@ -17425,7 +17618,7 @@ do
                 Value = aI.Default or '',
                 Placeholder = aI.Placeholder or (''),
                 FocusLostOnly = aI.FocusLostOnly == (true),
-                MaxWidth = aI.MaxLength or 200,
+                MaxWidth = aI.MaxLength or 240,
                 Changed = aE:Add(ar.new()),
                 ValueChanged = aE:Add(ar.new()),
                 _onChanged = aI.OnChanged or function() end,
@@ -24549,10 +24742,18 @@ do
             aS.BorderSizePixel = (0)
 
             if aL ~= nil and aL == b.NexusLogo then
-                aS.ImageColor3 = Color3.new(1, 1, 1)
-                aS.ScaleType = Enum.ScaleType.Crop
-                aS.ImageRectOffset=Vector2.zero
-                aS.ImageRectSize=Vector2.zero
+                -- NEXUS N: seffaf arka plan, kirpilmis gorsel, kutuya tam oturur
+                if type(aL) == 'string' and aL ~= '' then
+                    aS.Image = aL
+                end
+                if aS.Image == '' then
+                    aS.Image = 'rbxassetid://108815781932261'
+                end
+                aS.BackgroundTransparency = 1
+                aS.ImageColor3 = Color3.fromRGB(255, 255, 255)
+                aS.ScaleType = Enum.ScaleType.Fit
+                aS.ImageRectOffset = Vector2.zero
+                aS.ImageRectSize = Vector2.zero
             else
                 aK:Bind(aS, ('ImageColor3'), 'Accent')
             end
@@ -28170,6 +28371,8 @@ do
                 end
             end
 
+            local _nxSwatches = {}
+
             for a6, a7 in aU, nil, nil do
                 local a8, a9 = (ay.get(a7.Key))
 
@@ -28204,6 +28407,8 @@ do
                     end,
                 }
 
+                _nxSwatches[a7.Key] = ba
+
                 if a5 ~= nil then
                     a_:Connect(a5:Changed(aP.appendPath(a1, a7.Key)), function(bb)
                         if typeof(bb) ~= 'Color3' then
@@ -28218,6 +28423,30 @@ do
                     end)
                 end
             end
+
+            a4:AddButton{
+                Label = 'Default',
+                Confirm = true,
+                OnClick = function()
+                    local _defs = getgenv().NexusThemeDefaults
+                    if type(_defs) ~= 'table' then return end
+                    for _k, _spec in next, aU do
+                        local _col = _defs[_spec.Key]
+                        if typeof(_col) == 'Color3' then
+                            fn40(_spec.Key, _col)
+                            if a5 ~= nil then
+                                pcall(function() a5:Set(aP.appendPath(a1, _spec.Key), _col) end)
+                            end
+                            local _sw = _nxSwatches[_spec.Key]
+                            if _sw ~= nil and type(_sw.Set) == 'function' then
+                                pcall(function() _sw:Set({ Rgb = _col, Alpha = 1 }, true) end)
+                            end
+                        end
+                    end
+                    pcall(warn, '[NexusPremium] Theme reset to default')
+                end,
+            }
+            a4:AddLabel{Label = 'Press Default to reset every color.'}
 
             return {
                 Page = a2,
@@ -73191,9 +73420,65 @@ end
 do
  C.ij = function()
   return function(context,menu)
-   local combat=menu:AddTab{Label='Combat',Icon='',Description='Aim control, ragebot, fire assist and weapon tools.  ·  v24'}
+   local combat=menu:AddTab{Label='Combat',Icon='rbxassetid://108815781932261',Description='Aim control, ragebot, fire assist and weapon tools.  ·  v24 (Nexus)'}
    local aimPage=combat:AddTab{Label='Aim Control',Icon=''}
-   b.BuildAimUI(aimPage:Grid{Columns=2})
+   getgenv().NexusRageOn=function()
+       local probe={}
+       local function add(t) if type(t)=='table' then probe[#probe+1]=t end end
+       pcall(function() add(C) end)
+       local NP=getgenv().NexusPremium
+       add(NP)
+       if type(NP)=='table' then add(NP.C); add(NP.Modules); add(NP.Library) end
+       for i=1,#probe do
+           local t=probe[i]
+           local ok,res=pcall(function() return t.c4():GetEnabledKeybindState{'Ragebot'} end)
+           if ok and type(res)=='boolean' then return res end
+           local ok2,r2=pcall(function()
+               local d=t.bG().Data.Ragebot
+               if type(d)~='table' or d.Enabled~=true then return false end
+               local kb=d.Keybind
+               if type(kb)~='table' then return true end
+               if kb.Kind=='Always' then return true end
+               return kb.State==true
+           end)
+           if ok2 then return r2==true end
+       end
+       return false
+   end
+   getgenv().NexusRageEnabled=function()
+       local NP=getgenv().NexusPremium
+       local function probeKB(t)
+           local ok,res=pcall(function() return t.c4():GetEnabledKeybindState{'Ragebot'} end)
+           if ok and type(res)=='boolean' then return res end
+           return nil
+       end
+       local r=probeKB(C)
+       if r==nil and type(NP)=='table' and type(NP.C)=='table' then r=probeKB(NP.C) end
+       if r~=nil then return r end
+       local data={}
+       pcall(function() data[#data+1]=C.bG().Data.Ragebot end)
+       if type(NP)=='table' and type(NP.C)=='table' then
+           pcall(function() data[#data+1]=NP.C.bG().Data.Ragebot end)
+       end
+       for i=1,#data do
+           local d=data[i]
+           if type(d)=='table' then
+               local kb=d.Keybind or d.EnabledKeybind or (type(d.Enabled)=='table' and d.Enabled)
+               local en=d.Enabled
+               if type(kb)=='table' then
+                   if kb.Kind=='Always' then return true end
+                   if kb.State==true then return true end
+               end
+               if en==true then return true end
+               if en==false then return false end
+               if type(kb)=='table' then return false end
+           end
+       end
+       return nil
+   end
+   local aimGrid=aimPage:Grid{Columns=2}
+   b.BuildAimUI(aimGrid)
+   if type(getgenv().NexusFX_UI)=='function' then pcall(getgenv().NexusFX_UI,'aim',aimGrid) end
    local silentPage=combat:AddTab{Label='Silent Aim',Icon='',Description='Projectile input targeting, manipulation and weapon profiles.'}
    local silentSpec=table.clone(C.aW().BuildSpec)
    silentSpec.PinHint='Hold a weapon, then use the pin to customize Silent Aim for that weapon.'
@@ -73202,6 +73487,7 @@ do
    b.BuildSniperSilentUI(silentGrid)
    local rage=combat:AddTab{Label='Ragebot',Icon='',Description='Weapon strategy and evasive movement.'}:Grid{Columns=2}
    if C.gR().IsArcadeServer then C.ie()(rage) else C.ih()(rage) end
+   -- Ragebot sekmesine HICBIR ek buton eklenmiyor: her sey Mode V1/V2 ile kontrol ediliyor.
    local fire=combat:AddTab{Label='Fire Assist',Icon='',Description='Original weapon trigger settings; distinct from FOV Trigger.'}:Grid{Columns=2}
    local spec=table.clone(C.aY().BuildSpec)
    spec.PinHint='Hold a weapon to customize its trigger settings.'
@@ -84342,7 +84628,7 @@ C.jx = function()
     return nil
 end
 
-local bc, bL = [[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]], C.n()
+local bc, bL = [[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]], C.n()
 
 C.w().ensureStorageDirectories'NexusPremium/rivals'
 C.w().ensureStorageDirectories'NexusPremium/fonts'
@@ -84406,7 +84692,10 @@ do
     end
 end
 
-if not b.NexusLogo then warn('[NexusPremium] Cropped logo could not load locally; writefile and getcustomasset/getsynasset support are required.') end
+if not b.NexusLogo then
+    b.NexusLogo = 'rbxassetid://108815781932261'
+    pcall(warn, '[NexusPremium] Custom logo unavailable; using vector red N')
+end
 
 C.b().use{
     Report = function(bR, bS)
@@ -84635,7 +84924,11 @@ do
     end
 
     local function rapidForce()
-        return rapidToggleState() == true
+        if rapidToggleState() == true then return true end
+        -- NEXUS V3: Mode V3 seciliyken rapid fire + no spread zorunlu
+        local g = (getgenv and getgenv()) or _G
+        if tostring(g.NexusMode or "") == "V3" then return true end
+        return false
     end
 
     -- rapid fire + no spread: all weapons (through the game's own path)
@@ -84694,7 +84987,7 @@ do
                 playRageSound(active)
             end
             if tick() >= nextRapid then
-                nextRapid = tick() + 2
+                nextRapid = tick() + 0.5
                 ensureRapidHook()
             end
         end
@@ -84735,9 +85028,11 @@ do
         end)
         return ok2 and r == true
     end
+    if getgenv then getgenv().NexusHostRageOn = rageOn end
 
     local function active()
-        return extrasT().mode == "Mode V2" and rageOn() and not extrasT().invisibleKill
+        local _m = tostring(extrasT().mode or '')
+        return (_m == 'Mode V2' or _m == 'Mode V3') and rageOn() and not extrasT().invisibleKill
     end
 
     -- match check: only lobby/spawn attributes block TP + camera spin
@@ -85041,6 +85336,7 @@ do
     local EMOTE_NAME = 'NexusKU_BoxEmote'
     if type(env.NexusKUExtras) ~= 'table' then env.NexusKUExtras = {} end
     env.NexusKUExtras.boxEmoteEnabled = true
+    if env.NexusKUExtras.emoteOn == nil then env.NexusKUExtras.emoteOn = true end
     local track, trackHumanoid, registeredDescription
     local generation, nextTry, lastCheck, busy = 0, 0, 0, false
     local lastWarning
@@ -85062,6 +85358,12 @@ do
         local extras = env.NexusKUExtras
         if type(extras) ~= 'table' then return false end
         local rage = type(owner.IsRageActive) == 'function' and owner.IsRageActive()
+        local nx = getgenv().NexusRageEnabled
+        if type(nx) == 'function' then
+            local okN, vN = pcall(nx)
+            if okN and type(vN) == 'boolean' then rage = rage or vN end
+        end
+        if extras.emoteOn == false then return false end
         return extras.invisibleKill == true or rage == true
     end
     local function startPlayback(humanoid, animator)
@@ -85173,6 +85475,1929 @@ do
         end
     end)
 end
+
+
+--[[ ====================  NEXUS COMBAT FX · ENGINE  ====================
+     Damage numbers (Aim Control) + target circle, target info, tracers and
+     MANIPULATED! / EZZ! hit text (Ragebot).  English only, no extra tab.
+================================================================= ]]
+
+
+-- ===== NEXUS ENGINE: damage =====
+local __nx_ok, __nx_err = pcall(function()
+-- ====================  NEXUS DAMAGE NUMBERS  ====================
+-- Aim Control > DAMAGE · NUMBERS
+-- Floating "-NN" text above every target you damage. No mouse checks.
+-- ================================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+local lp = Players.LocalPlayer
+
+local FX = getgenv().NexusFX
+if type(FX) ~= "table" then FX = {} end
+getgenv().NexusFX = FX
+local S = type(FX.State) == "table" and FX.State or {}
+FX.State = S
+S.dmgNum = (S.dmgNum ~= false)
+S.dmgScale = tonumber(S.dmgScale) or 1.1
+S.dmgColor = S.dmgColor or "Accent"
+S.dmgOutline = (S.dmgOutline ~= false)
+
+local COL = {
+    accent = Color3.fromRGB(170, 122, 255),
+    red = Color3.fromRGB(255, 58, 68),
+    white = Color3.fromRGB(246, 246, 250),
+}
+
+local function numColor()
+    local c = tostring(S.dmgColor or "Accent")
+    if c == "White" then return COL.white end
+    if c == "Damage" then return COL.red end
+    return COL.accent
+end
+
+local cam = Workspace.CurrentCamera
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    cam = Workspace.CurrentCamera
+end)
+
+local function viewport()
+    if cam then return cam.ViewportSize end
+    return Vector2.new(1280, 720)
+end
+
+local D = nil
+do
+    local ok, lib = pcall(function() return Drawing end)
+    if ok and type(lib) == "table" and type(lib.new) == "function" then D = lib end
+end
+
+local function mk(class)
+    if not D then return nil end
+    local ok, obj = pcall(D.new, class)
+    if ok and obj ~= nil then return obj end
+    return nil
+end
+
+-- ---------------------------------------------------------------- numbers
+local numPool = {}
+local NUM_MAX = 24
+
+local function allocNum()
+    for i = 1, NUM_MAX do
+        local n = numPool[i]
+        if not n then
+            local obj = mk("Text")
+            if not obj then return nil end
+            n = { obj = obj, active = false }
+            numPool[i] = n
+        end
+        if not n.active then return n end
+    end
+    return nil
+end
+
+local function billboardNumber(dmg, char)
+    local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+    if not head then return end
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "NexusDamageNumber"
+    gui.AlwaysOnTop = true
+    gui.Size = UDim2.fromOffset(120, 40)
+    gui.StudsOffset = Vector3.new((math.random() - 0.5) * 1.6, 2.4, 0)
+
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = Enum.Font.GothamBlack
+    label.TextSize = math.floor(20 * (tonumber(S.dmgScale) or 1.1))
+    label.TextColor3 = numColor()
+    label.TextStrokeTransparency = 0.35
+    label.Text = "-" .. tostring(math.floor(dmg))
+    label.Parent = gui
+    gui.Parent = head
+
+    pcall(function()
+        TweenService:Create(gui, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            StudsOffset = Vector3.new(gui.StudsOffset.X, 5.2, 0),
+        }):Play()
+    end)
+    task.delay(0.8, function()
+        pcall(function() gui:Destroy() end)
+    end)
+end
+
+local function spawnNumber(dmg, char)
+    if S.dmgNum == false then return end
+    if not D then
+        billboardNumber(dmg, char)
+        return
+    end
+
+    local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+    if not head or not cam then return end
+    local sp, onScreen = cam:WorldToViewportPoint(head.Position)
+    if not onScreen then return end
+
+    local slot = allocNum()
+    if not slot then return end
+
+    slot.active = true
+    slot.born = os.clock()
+    slot.life = 0.85
+    slot.pos = Vector2.new(sp.X + (math.random() - 0.5) * 26, sp.Y - 18)
+    slot.text = "-" .. tostring(math.floor(dmg))
+    slot.size = math.floor((16 + math.min(dmg, 60) * 0.22) * (tonumber(S.dmgScale) or 1.1))
+
+    pcall(function()
+        local o = slot.obj
+        o.Font = 2
+        o.Center = true
+        o.Color = numColor()
+        o.Size = slot.size
+        o.Outline = S.dmgOutline == true
+        o.OutlineColor = Color3.fromRGB(0, 0, 0)
+        o.Text = slot.text
+        o.Position = slot.pos
+        o.Transparency = 0
+        o.Visible = true
+    end)
+end
+
+local function renderNumbers()
+    local now = os.clock()
+    for i = 1, #numPool do
+        local n = numPool[i]
+        if n and n.active then
+            local t = (now - n.born) / n.life
+            if t >= 1 then
+                n.active = false
+                pcall(function() n.obj.Visible = false end)
+            else
+                pcall(function()
+                    local o = n.obj
+                    o.Position = Vector2.new(n.pos.X, n.pos.Y - t * 46)
+                    o.Transparency = math.clamp((t - 0.55) / 0.45, 0, 1)
+                    o.Visible = true
+                end)
+            end
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- ownership
+local function isOurs(char)
+    local myChar = lp.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local theirRoot = char:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not theirRoot then return false end
+    local dist = (theirRoot.Position - myRoot.Position).Magnitude
+    if dist <= 50 then return true end
+    if dist > 700 then return false end
+    if cam then
+        local sp, on = cam:WorldToViewportPoint(theirRoot.Position)
+        if on then
+            local d = (Vector2.new(sp.X, sp.Y) - viewport() * 0.5).Magnitude
+            if d < 260 then return true end
+        end
+    end
+    return false
+end
+
+local function watchCharacter(char)
+    task.spawn(function()
+        local h = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 8)
+        if not h then return end
+        local last = h.Health
+
+        h.HealthChanged:Connect(function(now)
+            local dmg = last - now
+            last = now
+            if dmg >= 1 and isOurs(char) then
+                spawnNumber(dmg, char)
+            end
+        end)
+    end)
+end
+
+local function hookPlayer(plr)
+    if plr == lp then return end
+    if plr.Character then watchCharacter(plr.Character) end
+    plr.CharacterAdded:Connect(watchCharacter)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
+Players.PlayerAdded:Connect(hookPlayer)
+
+RunService.RenderStepped:Connect(function()
+    pcall(renderNumbers)
+end)
+
+pcall(print, "[Nexus] damage numbers loaded — Aim Control > DAMAGE · NUMBERS")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] damage engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: killfx =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS RAGE · ANIMATIONS  ====================
+  Tek anahtar: "Rage animations".
+  Acikken her kill'de (yalnizca Ragebot aciksa) su animasyonlar birlikte oynar:
+    rainbow sky (gokyuzu rengarenk) - 5 sn
+    ekran flasi (3 pulse, patlama yok)
+    kill yazisi (EZZ! / MANIPULATED! / NEXUS ON TOP! ...)
+  Partikul / patlama efektleri tamamen kaldirildi.
+  FOV / kamera ayarlari DEGISTIRILMEZ.
+  Ragebot kapaliyken hicbiri calismaz; ayarlar acik kalir.
+==================================================================== ]]
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local lp = Players.LocalPlayer
+
+pcall(print, "[Nexus] kill fx engine loaded")
+
+local K = getgenv().NexusKillFX
+if type(K) ~= "table" then K = {} end
+getgenv().NexusKillFX = K
+local S = type(K.State) == "table" and K.State or {}
+K.State = S
+S.animations = (S.animations ~= false)
+S.skyDur = tonumber(S.skyDur) or 5
+S.intensity = tonumber(S.intensity) or 3
+
+-- ---------------------------------------------------------------- gating
+-- ---------------------------------------------------------------- ragebot gate
+local rageCache, rageCacheAt, rageLastPrinted = nil, 0, nil
+
+local function rageOn()
+    local now = os.clock()
+    if rageCache ~= nil and (now - rageCacheAt) < 0.2 then return rageCache end
+    rageCacheAt = now
+    local fn = getgenv and getgenv().NexusRageEnabled
+    local res = nil
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if ok and type(v) == "boolean" then res = v end
+    end
+    if res == nil then
+        local hostFn = getgenv and getgenv().NexusHostRageOn
+        if type(hostFn) == "function" then
+            local ok, v = pcall(hostFn)
+            if ok and type(v) == "boolean" then res = v end
+        end
+    end
+    if res == nil then
+        -- hicbir okuyucu yok: engellemeyelim
+        res = true
+    end
+    rageCache = res
+    if rageLastPrinted ~= res then
+        rageLastPrinted = res
+        pcall(print, "[Nexus] ragebot gate: " .. tostring(res))
+    end
+    return res
+end
+
+local function enabled()
+    if S.animations == false then return false end
+    return rageOn()
+end
+
+-- ---------------------------------------------------------------- drawing
+local D = nil
+do
+    local ok, lib = pcall(function() return Drawing end)
+    if ok and type(lib) == "table" and type(lib.new) == "function" then D = lib end
+end
+
+local function mk(class)
+    if not D then return nil end
+    local ok, obj = pcall(D.new, class)
+    if ok and obj ~= nil then return obj end
+    return nil
+end
+
+local cam = Workspace.CurrentCamera
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    cam = Workspace.CurrentCamera
+end)
+
+local function vp()
+    if cam then return cam.ViewportSize end
+    return Vector2.new(1280, 720)
+end
+
+local function onScreen(pos)
+    if not cam then return nil end
+    local sp, on = cam:WorldToViewportPoint(pos)
+    if not on then return nil end
+    return Vector2.new(sp.X, sp.Y)
+end
+
+-- ---------------------------------------------------------------- rainbow sky
+local SKY_PROPS = { "Ambient", "OutdoorAmbient", "ColorShift_Top", "ColorShift_Bottom", "FogColor", "Brightness" }
+local skyOriginal, skyUntil, skyBusy = nil, 0, false
+
+local function captureSky()
+    if skyOriginal then return end
+    skyOriginal = {}
+    for _, prop in ipairs(SKY_PROPS) do
+        local ok, value = pcall(function() return Lighting[prop] end)
+        if ok then skyOriginal[prop] = value end
+    end
+end
+
+local function restoreSky()
+    if not skyOriginal then return end
+    for prop, value in pairs(skyOriginal) do
+        pcall(function() Lighting[prop] = value end)
+    end
+    skyOriginal = nil
+    skyBusy = false
+end
+
+local function rainbowSky()
+    if not enabled() then return end
+    captureSky()
+    skyUntil = os.clock() + math.max(tonumber(S.skyDur) or 5, 1)
+    skyBusy = true
+end
+
+local function stepSky()
+    if not skyBusy then return end
+    if not enabled() then
+        restoreSky()
+        return
+    end
+    local now = os.clock()
+    if now >= skyUntil then
+        restoreSky()
+        return
+    end
+
+    local hue = (now * 1.25) % 1
+    local pulse = 0.75 + 0.25 * math.abs(math.sin(now * 9))
+    pcall(function()
+        Lighting.ColorShift_Top = Color3.fromHSV(hue, 1, 1)
+        Lighting.ColorShift_Bottom = Color3.fromHSV((hue + 0.5) % 1, 1, 1)
+        Lighting.Ambient = Color3.fromHSV((hue + 0.18) % 1, 0.9, 0.35 + 0.35 * pulse)
+        Lighting.OutdoorAmbient = Color3.fromHSV((hue + 0.62) % 1, 0.9, 0.4 + 0.4 * pulse)
+        Lighting.FogColor = Color3.fromHSV((hue + 0.3) % 1, 0.85, 0.9)
+        Lighting.Brightness = 2 + 2 * pulse
+    end)
+end
+
+-- ---------------------------------------------------------------- effects (no explosions)
+local flashQuad = mk("Quad")
+local killLabel = mk("Text")
+
+if killLabel then
+    pcall(function()
+        killLabel.Font = 2
+        killLabel.Center = true
+        killLabel.Outline = true
+        killLabel.OutlineColor = Color3.fromRGB(0, 0, 0)
+        killLabel.Visible = false
+    end)
+end
+
+local flashes = {}
+local label = { active = false, born = 0, text = "EZZ!", hue = 0 }
+
+local PHRASES = { "EZZ!", "MANIPULATED!", "NEXUS ON TOP!", "TOO EASY!", "GG!", "COOKED!", "INSANE!" }
+
+local function flashSeq()
+    if not flashQuad then return end
+    local now = os.clock()
+    flashes = {
+        { born = now, life = 0.1, hue = math.random() },
+        { born = now + 0.13, life = 0.09, hue = math.random() },
+        { born = now + 0.25, life = 0.16, hue = math.random() },
+    }
+end
+
+local function showLabel()
+    if not killLabel then return end
+    label.active = true
+    label.born = os.clock()
+    label.text = PHRASES[math.random(1, #PHRASES)]
+    label.hue = math.random()
+end
+
+local function celebrate(char)
+    if not enabled() then return end
+    -- FOV / kamera ayarlarina dokunulmaz: sadece isik ve yazi.
+    rainbowSky()
+    flashSeq()
+    showLabel()
+end
+
+-- ---------------------------------------------------------------- kill watch
+local recentHit = setmetatable({}, { __mode = "k" })
+
+local function isOurs(char)
+    local myChar = lp.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not root then return false end
+    local dist = (root.Position - myRoot.Position).Magnitude
+    if dist <= 45 then return true end
+    if dist > 520 then return false end
+    if cam then
+        local sp, on = cam:WorldToViewportPoint(root.Position)
+        if on then
+            local d = (Vector2.new(sp.X, sp.Y) - vp() * 0.5).Magnitude
+            if d < 280 then return true end
+        end
+    end
+    return false
+end
+
+local function watch(char)
+    task.spawn(function()
+        local h = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 8)
+        if not h then return end
+        local last = h.Health
+
+        h.HealthChanged:Connect(function(now)
+            local dmg = last - now
+            last = now
+            if dmg >= 1 then
+                pcall(function()
+                    if isOurs(char) then recentHit[char] = os.clock() end
+                end)
+            end
+        end)
+
+        h.Died:Connect(function()
+            local hit = recentHit[char]
+            if (hit and (os.clock() - hit) < 5) or isOurs(char) then
+                pcall(celebrate, char)
+            end
+        end)
+    end)
+end
+
+local function hookPlayer(plr)
+    if plr == lp then return end
+    if plr.Character then watch(plr.Character) end
+    plr.CharacterAdded:Connect(watch)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
+Players.PlayerAdded:Connect(hookPlayer)
+
+-- ---------------------------------------------------------------- frame
+local function stepFlash()
+    if not flashQuad then return end
+    local now = os.clock()
+    local live, alpha, hue = false, 0, 0
+    for i = #flashes, 1, -1 do
+        local f = flashes[i]
+        local t = (now - f.born) / f.life
+        if t >= 0 and t < 1 then
+            live = true
+            alpha = math.max(alpha, 1 - t)
+            hue = f.hue
+        elseif t >= 1 then
+            table.remove(flashes, i)
+        end
+    end
+    if not live then
+        pcall(function() flashQuad.Visible = false end)
+        return
+    end
+    local size = vp()
+    pcall(function()
+        flashQuad.Position = Vector2.zero
+        flashQuad.Size = size
+        flashQuad.Color = Color3.fromHSV((hue + now * 2) % 1, 0.95, 1)
+        flashQuad.Transparency = 1 - math.clamp(alpha * 0.55, 0, 0.6)
+        flashQuad.Visible = true
+    end)
+end
+
+local function stepLabel()
+    if not killLabel or not label.active then return end
+    local now = os.clock()
+    local t = (now - label.born) / 1.4
+    if t >= 1 then
+        label.active = false
+        pcall(function() killLabel.Visible = false end)
+        return
+    end
+    local pop
+    if t < 0.18 then
+        pop = t / 0.18
+    elseif t < 0.5 then
+        pop = 1 + math.sin((t - 0.18) * 22) * 0.16
+    else
+        pop = 1
+    end
+    pcall(function()
+        killLabel.Text = label.text
+        killLabel.Size = math.floor(56 * pop)
+        killLabel.Color = Color3.fromHSV((label.hue + now * 1.4) % 1, 1, 1)
+        killLabel.Position = (vp() * 0.5) + Vector2.new(0, -150)
+        killLabel.Transparency = math.clamp((t - 0.7) / 0.3, 0, 1)
+        killLabel.Visible = true
+    end)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+    pcall(stepSky)
+    pcall(stepFlash)
+    pcall(stepLabel)
+end)
+
+pcall(print, "[Nexus] rage animations loaded — Ragebot > RAGE · ANIMATIONS")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] killfx engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: motion =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS RAGE · MOTION  ====================
+  Tek anahtar: "Rage motion".
+  Ragebot acik oldugu surece HEP calisir (hasar sart degil):
+    * karakter deli gibi doner (govde yaw + kafa donusu)
+    * yukari / asagi isinlanir (TP bounce)
+    * void'e / buga dusup olmez: her zaman zeminin ustunde tutulur
+  Ragebot kapaliyken hicbiri calismaz, ayar acik kalir.
+  FOV / kamera ayarlari degistirilmez.
+================================================================ ]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local lp = Players.LocalPlayer
+
+pcall(print, "[Nexus] rage motion engine loaded")
+
+local M = getgenv().NexusRageMove
+if type(M) ~= "table" then M = {} end
+getgenv().NexusRageMove = M
+local S = type(M.State) == "table" and M.State or {}
+M.State = S
+
+S.motion = (S.motion ~= false)
+S.spinSpeed = tonumber(S.spinSpeed) or 62      -- rad/s (deli gibi)
+S.tpInterval = tonumber(S.tpInterval) or 0.006 -- isinlanma araligi (max hiz)
+S.bounceUp = tonumber(S.bounceUp) or 48        -- haritanin USTU
+S.bounceDown = tonumber(S.bounceDown) or -11   -- haritanin ALTI (guvenli sinir)
+S.standoff = tonumber(S.standoff) or 12         -- rakipten yatay uzaklik (icine girmeyelim)
+S.meleeStandoff = tonumber(S.meleeStandoff) or 24 -- rakip MELEE silahli ise yatay uzaklik
+S.meleeHeight = tonumber(S.meleeHeight) or 20     -- rakip MELEE silahli ise dikey uzaklik
+S.headSpin = tonumber(S.headSpin) or 14         -- kafa/bakis donusu (rad/s) - replike olabilir
+
+-- ---------------------------------------------------------------- gating
+-- ---------------------------------------------------------------- ragebot gate
+local rageCache, rageCacheAt, rageLastPrinted = nil, 0, nil
+
+local function rageOn()
+    local now = os.clock()
+    if rageCache ~= nil and (now - rageCacheAt) < 0.2 then return rageCache end
+    rageCacheAt = now
+    local fn = getgenv and getgenv().NexusRageEnabled
+    local res = nil
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if ok and type(v) == "boolean" then res = v end
+    end
+    if res == nil then
+        local hostFn = getgenv and getgenv().NexusHostRageOn
+        if type(hostFn) == "function" then
+            local ok, v = pcall(hostFn)
+            if ok and type(v) == "boolean" then res = v end
+        end
+    end
+    if res == nil then
+        -- hicbir okuyucu yok: engellemeyelim
+        res = true
+    end
+    rageCache = res
+    if rageLastPrinted ~= res then
+        rageLastPrinted = res
+        pcall(print, "[Nexus] ragebot gate: " .. tostring(res))
+    end
+    return res
+end
+
+local cooldownUntil = 0
+
+local function active()
+    -- TP ASLA KESILMEZ: cooldown / bekleme yok.
+    if S.motion == false then return false end
+    return rageOn()
+end
+
+-- ---------------------------------------------------------------- state
+local yaw = 0
+local baseY = nil
+local anchorXZ = nil
+local bounceUpState = true
+local orbitAngle = 0
+local nextTp = 0
+local neckMotor = nil
+local neckOrig = nil
+local lastChar = nil
+local autoRotateOrig = nil
+local targetY = nil
+local announced = false
+local stuckFrames = 0
+local platformStanding = false
+local anchorPulse = false
+local lastShake = nil
+local lastCF = nil
+
+-- ---------------------------------------------------------------- safety
+local function rayParams()
+    local ok, params = pcall(function() return RaycastParams.new() end)
+    if not ok or not params then return nil end
+    pcall(function() params.FilterType = Enum.RaycastFilterType.Exclude end)
+    if params.FilterType ~= Enum.RaycastFilterType.Exclude then
+        pcall(function() params.FilterType = Enum.RaycastFilterType.Blacklist end)
+    end
+    if lp.Character then
+        pcall(function() params.FilterDescendantsInstances = { lp.Character } end)
+    end
+    return params
+end
+
+local floorCache, floorCacheAt = nil, 0
+
+local function findFloorY(root)
+    local now = os.clock()
+    if floorCache and (now - floorCacheAt) < 0.7 then return floorCache end
+    floorCacheAt = now
+    local params = rayParams()
+    if not params then return floorCache end
+    local ok, hit = pcall(function()
+        return Workspace:Raycast(root.Position, Vector3.new(0, -120, 0), params)
+    end)
+    if ok and hit then
+        local y = hit.Position.Y
+        -- haritanin altindayken isin zeminin ALT yuzeyine carpar; onu yok say.
+        if floorCache == nil or y >= floorCache - 6 then
+            floorCache = y
+        end
+    end
+    return floorCache
+end
+
+local lastHealth = nil
+
+local function healthGuard(hum)
+    -- Can dusunce hareket DURMAZ; sadece anti-melee kacisi tetiklenir.
+    if lastHealth and hum.Health < lastHealth - 1 then
+        lastHealth = hum.Health
+        local am = getgenv().NexusAntiMelee
+        if type(am) == "table" and type(am.dodge) == "function" then
+            pcall(am.dodge)
+        end
+        return false
+    end
+    lastHealth = hum.Health
+    return false
+end
+
+local function parts()
+    local c = lp.Character
+    if not c then return nil end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    local r = c:FindFirstChild("HumanoidRootPart")
+    if not h or not r or h.Health <= 0 then return nil end
+    return c, h, r
+end
+
+local function grabNeck(char)
+    if neckMotor and neckMotor.Parent and neckOrig then return end
+    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    local head = char:FindFirstChild("Head")
+    if torso and head then
+        local motor = torso:FindFirstChild("Neck") or head:FindFirstChild("Neck")
+        if motor and motor:IsA("Motor6D") then
+            neckMotor = motor
+            neckOrig = motor.C0
+        end
+    end
+end
+
+local function resetMotion()
+    if platformStanding then
+        local _, h = parts()
+        if h then pcall(function() h.PlatformStand = false end) end
+        platformStanding = false
+    end
+    stuckFrames = 0
+    lastCF = nil
+    anchorPulse = false
+    if neckMotor and neckOrig then
+        pcall(function() neckMotor.C0 = neckOrig end)
+    end
+    neckMotor, neckOrig = nil, nil
+    baseY, anchorXZ = nil, nil
+    yaw = 0
+end
+
+local function charChanged(char)
+    resetMotion()
+    floorCache, lastHealth = nil, nil
+    cooldownUntil = 0
+    task.wait(0.4)
+    local _, h, r = parts()
+    if h and r then
+        baseY = r.Position.Y
+        anchorXZ = Vector2.new(r.Position.X, r.Position.Z)
+        autoRotateOrig = h.AutoRotate
+    end
+end
+
+lp.CharacterAdded:Connect(charChanged)
+
+-- ---------------------------------------------------------------- loop
+local function step(dt)
+    if not active() then
+        if lastChar then
+            resetMotion()
+            lastChar = nil
+            targetY = nil
+            announced = false
+        end
+        return
+    end
+
+    local char, hum, root = parts()
+    if not char or not hum or not root then return end
+
+    if lastChar ~= char then
+        lastChar = char
+        anchorXZ = Vector2.new(root.Position.X, root.Position.Z)
+        baseY = root.Position.Y
+        targetY = nil
+        announced = false
+        grabNeck(char)
+    end
+
+    healthGuard(hum)
+    if not anchorXZ then anchorXZ = Vector2.new(root.Position.X, root.Position.Z) end
+
+    -- ---- zemin referansi: asla nil olmaz
+    local floorY
+    local grounded = false
+    pcall(function() grounded = (hum.FloorMaterial ~= Enum.Material.Air) end)
+
+    if grounded then
+        floorY = root.Position.Y
+        baseY = floorY
+    else
+        local hit = findFloorY(root)
+        floorY = hit or baseY or root.Position.Y
+        -- haritanin altina indiysek zemin referansini kaydirma (void korumasi)
+        if hit and root.Position.Y < hit - 3 then
+            floorY = baseY or hit
+        end
+    end
+    if type(floorY) ~= "number" then floorY = root.Position.Y end
+
+    -- ---- void / bug korumasi (V3'te daha siki)
+    local _v3 = tostring(getgenv().NexusMode or "") == "V3"
+    local _voidLimit = _v3 and (floorY - 9) or (floorY - 16)
+    if root.Position.Y < _voidLimit then
+        targetY = floorY + 12
+        pcall(function()
+            root.CFrame = CFrame.new(Vector3.new(anchorXZ.X, floorY + 8, anchorXZ.Y))
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+        targetY = floorY + 8
+        return
+    end
+
+    -- ---- yurume serbestligi (isinlanirken de yuruyebilirsin)
+    pcall(function()
+        local md = hum.MoveDirection
+        if md and md.Magnitude > 0.1 then
+            anchorXZ = anchorXZ + Vector2.new(md.X, md.Z) * (20 * dt)
+        end
+    end)
+
+    -- ---- anti melee kacis istegi (oncelikli)
+    local dg = getgenv().NexusDodge
+    if type(dg) == "table" and type(dg.untilT) == "number" and os.clock() < dg.untilT then
+        -- sadece yatay kaydir; Y salinimi ve TP hizi bozulmaz
+        if type(dg.xz) == "table" or typeof(dg.xz) == "Vector2" then anchorXZ = dg.xz end
+        if type(dg.y) == "number" and targetY and dg.y > targetY then
+            targetY = dg.y * 0.5 + targetY * 0.5
+        end
+    end
+
+    -- ---- rakip yakinsa: ICINE GIRME. Melee silahliysa COK uzak dur.
+    local MELEE_WORDS = { "knife", "blade", "sword", "bat", "dagger", "katana", "axe", "scythe", "pipe", "fist", "melee", "weapon" }
+    local function hasMelee(plr)
+        local c = plr.Character
+        local t = c and c:FindFirstChildOfClass("Tool")
+        if not t then return false end
+        local n = string.lower(tostring(t.Name))
+        for _, w in ipairs(MELEE_WORDS) do
+            if string.find(n, w, 1, true) then return true end
+        end
+        return false
+    end
+
+    local nearestEnemyY, nearestEnemyXZ, nearestMelee = nil, nil, false
+    pcall(function()
+        local best = math.huge
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= lp then
+                local c = plr.Character
+                local hrp = c and c:FindFirstChild("HumanoidRootPart")
+                local hh = c and c:FindFirstChild("Humanoid")
+                if hrp and hh and hh.Health > 0 then
+                    local d = (hrp.Position - root.Position).Magnitude
+                    if d < 46 and d < best then
+                        best = d
+                        nearestEnemyY = hrp.Position.Y
+                        nearestEnemyXZ = Vector2.new(hrp.Position.X, hrp.Position.Z)
+                        nearestMelee = hasMelee(plr)
+                    end
+                end
+            end
+        end
+    end)
+
+    local _dgx = getgenv().NexusDodge
+    local escaping = type(_dgx) == "table" and type(_dgx.escapeUntil) == "number" and os.clock() < _dgx.escapeUntil
+
+    local threatStandoff, threatHeight = nil, nil
+    if nearestEnemyXZ and not escaping then
+        local standoff = tonumber(S.standoff) or 12
+        if nearestMelee then
+            standoff = math.max(tonumber(S.meleeStandoff) or 24, standoff)
+        end
+        threatStandoff = standoff
+        threatHeight = nearestMelee and (tonumber(S.meleeHeight) or 20) or 12
+        orbitAngle = (orbitAngle + (nearestMelee and 4.6 or 3.4) * dt) % (math.pi * 2)
+        local ring = Vector2.new(math.cos(orbitAngle), math.sin(orbitAngle)) * standoff
+        local targetXZ = nearestEnemyXZ + ring
+        -- hedef halkaya dogru hizli yaklas (icine girmesin)
+        anchorXZ = anchorXZ:Lerp(targetXZ, math.clamp(0.6, 0, 1))
+    end
+
+    -- ---- hedef yukseklik: her karede degisir (up / down almali, bekleme yok)
+    local now = os.clock()
+    local interval = math.max(tonumber(S.tpInterval) or 0.006, 0.004)
+    if not targetY or now >= nextTp then
+        nextTp = now + interval
+        local up = tonumber(S.bounceUp) or 48
+        local down = tonumber(S.bounceDown) or -11
+        bounceUpState = not bounceUpState
+        if bounceUpState then
+            -- haritanin ustu
+            targetY = floorY + up * 0.65 + math.random() * math.max(up * 0.35, 1)
+        else
+            -- haritanin alti (void'e dusmeyecek kadar: floorY - 12 sinir)
+            local under = math.max(down, _v3 and -6 or -12)
+            targetY = floorY + under + math.random() * 4
+        end
+    end
+
+    -- rakip yakinsa taban yuksekligi rakibin kafasinin ustudune cek
+    if nearestEnemyY and targetY then
+        local need = nearestEnemyY + (threatHeight or 12)
+        if targetY < need then
+            targetY = need + math.random() * 10
+        end
+    end
+
+    -- ---- her karede uygula: isinlanma artik gorunur
+    yaw = (yaw + (tonumber(S.spinSpeed) or 62) * dt) % (math.pi * 2)
+    local jt = now
+    local shakeRot = CFrame.Angles(math.sin(jt * 61) * math.rad(65), 0, math.sin(jt * 71) * math.rad(55))
+    local shakePos = Vector3.new(math.sin(jt * 83) * 1.6, 0, math.sin(jt * 67) * 1.6)
+
+    -- sunucuya giden konum da titresin (diger oyuncular bunu gorur)
+    -- SENI IZLEYENLER icin: izleyen kamerasi karakteri takip ettigi icin
+    -- bu salinim dogrudan onlarin ekraninda "kamera sarsintisi" olarak gorunur.
+    -- Dusuk + yuksek frekans karisimi -> 20-30 Hz ag guncellemesinde bile akici sarsinti.
+    local amp = 2.6
+    local netJitter = Vector3.new(
+        math.sin(jt * 31) * amp + math.sin(jt * 57) * 0.7,
+        math.sin(jt * 37) * amp * 0.75 + math.sin(jt * 71) * 0.5,
+        math.sin(jt * 43) * amp + math.sin(jt * 61) * 0.7
+    )
+    local cf = CFrame.new(Vector3.new(anchorXZ.X + shakePos.X + netJitter.X, targetY + netJitter.Y, anchorXZ.Y + shakePos.Z + netJitter.Z))
+        * CFrame.Angles(0, yaw, 0)
+        * shakeRot
+        * CFrame.Angles(math.sin(jt * 33) * math.rad(14), 0, math.sin(jt * 29) * math.rad(12))
+    lastCF = cf
+
+    pcall(function()
+        hum.AutoRotate = false
+        root.CFrame = cf
+        -- Acisal hiz replike edilir -> paketler arasinda bile donme/sallanma gorunur
+        root.AssemblyAngularVelocity = Vector3.new(
+            math.sin(jt * 53) * 18,
+            math.sin(jt * 47) * 22,
+            math.sin(jt * 59) * 18
+        )
+    end)
+
+    -- TP gercekten uygulaniyor mu? Uygulanmiyorsa kontrolu devre disi birak
+    local dy = math.abs(root.Position.Y - targetY)
+    if dy > 4 then
+        stuckFrames = stuckFrames + 1
+    else
+        stuckFrames = 0
+    end
+
+    if stuckFrames > 25 and not platformStanding then
+        platformStanding = true
+        pcall(function() hum.PlatformStand = true end)
+        pcall(warn, "[Nexus] tp was being reverted — PlatformStand enabled so teleports stick")
+    end
+
+    -- Son care: anchor pulse (pozisyon kesin yazilir)
+    if stuckFrames > 45 and platformStanding and not anchorPulse then
+        anchorPulse = true
+        pcall(warn, "[Nexus] anchor pulse enabled for teleports")
+    end
+    if anchorPulse then
+        pcall(function()
+            root.Anchored = true
+            root.CFrame = cf
+            root.Anchored = false
+        end)
+    end
+
+    -- teshis: sadece takildiginda yazar
+    if stuckFrames == 30 or stuckFrames == 90 then
+        pcall(warn, string.format("[Nexus] motion debug — y=%.1f target=%.1f floor=%.1f anchored=%s",
+            root.Position.Y, targetY or -1, floorY, tostring(root.Anchored)))
+    end
+
+    if not announced then
+        announced = true
+        pcall(print, string.format("[Nexus] rage motion active — floor=%.1f  tp=%.2fs  up=%s", floorY, interval, tostring(S.bounceUp)))
+    end
+
+    -- kafa donusu
+    if neckMotor and neckOrig then
+        pcall(function()
+            neckMotor.C0 = neckOrig * CFrame.Angles(0, yaw * 1.7, math.rad(12))
+        end)
+    end
+end
+
+-- Fizikten ONCE yaziliyor; Heartbeat'te yazilan CFrame karakter kontrolcusu
+-- tarafindan ezilebiliyordu (TP gorunmuyordu).
+RunService.Stepped:Connect(function(_, dt)
+    pcall(step, dt)
+end)
+
+-- ---------------------------------------------------------------- screen shake
+-- Ekran sallanir (yerel) + karakter titrer (herkes gorur).
+local cam = nil
+pcall(function() cam = Workspace.CurrentCamera end)
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    cam = Workspace.CurrentCamera
+end)
+
+RunService.RenderStepped:Connect(function()
+    local ok = pcall(function()
+        if not cam then cam = Workspace.CurrentCamera end
+        if not cam then return end
+
+        if not active() then
+            if lastShake then
+                cam.CFrame = cam.CFrame * lastShake:Inverse()
+                lastShake = nil
+            end
+            return
+        end
+
+        local t = os.clock()
+        -- BAKIS (kafa) DONUSU: oyun kafa yonunu sunucuya gonderiyorsa
+        -- (Rivals gibi oyunlarda kafa kamerayi takip eder) bu donus HERKESDE gorunur.
+        local headYaw = (t * (tonumber(S.headSpin) or 14)) % (math.pi * 2)
+        local amp = math.rad(15)
+        local offset = CFrame.Angles(0, headYaw, 0) * CFrame.Angles(
+            math.sin(t * 61) * amp,
+            math.sin(t * 47) * amp * 0.75,
+            math.sin(t * 71) * amp * 0.85
+        ) * CFrame.new(math.sin(t * 83) * 0.85, math.sin(t * 77) * 0.85, math.sin(t * 67) * 0.45)
+
+        if lastShake then
+            cam.CFrame = cam.CFrame * lastShake:Inverse()
+        end
+        cam.CFrame = cam.CFrame * offset
+        lastShake = offset
+
+        -- pozisyonu bir de render asamasinda tekrar yaz (Stepped ezilirse)
+        if lastCF then
+            local _, _, r = parts()
+            if r then r.CFrame = lastCF end
+        end
+    end)
+    if not ok then lastShake = nil end
+end)
+
+pcall(print, "[Nexus] rage motion loaded — Ragebot > RAGE · MOTION")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] motion engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: antimelee =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS ANTI · MELEE  ====================
+  Amac: bicak/melee hasarini YEMEMEK.
+  Not: hasar sunucuda hesaplandigi icin "hasar kapatma" diye bir sey yok.
+  Yapilan sey: vurus anini kacirmak.
+    1) Rakip saldirinca (tool.Activated ya da slash animasyonu) aninda
+       yukari + yana isinlanma -> hitbox mesafesi disinda kaliyoruz.
+    2) Can dustugunde ayni tepki (kombo yememek icin).
+    3) Rakip yakindayken surekli kucuk yer degistirme (surekli hareket).
+  Isinlanma istegi getgenv().NexusDodge uzerinden motion motoruna verilir;
+  motion kapaliysa bu motor kendi CFrame'ini yazar.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local lp = Players.LocalPlayer
+
+pcall(print, "[Nexus] anti melee engine loaded")
+
+local am = getgenv().NexusAntiMelee
+if type(am) ~= "table" then am = {} end
+getgenv().NexusAntiMelee = am
+
+local S = am.State
+if type(S) ~= "table" then S = {} end
+am.State = S
+
+if S.antimelee == nil then S.antimelee = true end
+if S.reach == nil then S.reach = 22 end     -- bu mesafedeki rakip tehdit
+if S.upMin == nil then S.upMin = 18 end
+if S.upMax == nil then S.upMax = 32 end
+if S.hold == nil then S.hold = 0.25 end
+if S.jitter == nil then S.jitter = 0.18 end -- yakinken surekli kucuk kacis araligi
+
+-- paylasilan kacis istegi
+local dodge = getgenv().NexusDodge
+if type(dodge) ~= "table" then dodge = { untilT = 0, y = nil, xz = nil } end
+getgenv().NexusDodge = dodge
+
+-- ---------------------------------------------------------------- gate
+local rageCache, rageCacheAt = nil, 0
+local function rageOn()
+    local now = os.clock()
+    if rageCache ~= nil and (now - rageCacheAt) < 0.2 then return rageCache end
+    rageCacheAt = now
+    local fn = getgenv().NexusRageEnabled
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if ok and type(v) == "boolean" then rageCache = v return v end
+    end
+    local hostFn = getgenv().NexusHostRageOn
+    if type(hostFn) == "function" then
+        local ok, v = pcall(hostFn)
+        if ok and type(v) == "boolean" then rageCache = v return v end
+    end
+    rageCache = true
+    return true
+end
+
+local function enabled()
+    if S.antimelee == false then return false end
+    return rageOn()
+end
+
+-- ---------------------------------------------------------------- helpers
+local function parts()
+    local char = lp.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if hum and root and hum.Health > 0 then return char, hum, root end
+end
+
+local function motionOn()
+    local mv = getgenv().NexusRageMove
+    local ms = type(mv) == "table" and mv.State or nil
+    if type(ms) == "table" then return ms.motion ~= false end
+    return false
+end
+
+local lastDodge = 0
+
+local function applyDodge(root)
+    if not root then return end
+    if motionOn() then return end -- motion motoru uygulayacak
+    pcall(function()
+        root.CFrame = CFrame.new(Vector3.new(dodge.xz.X, dodge.y, dodge.xz.Y))
+    end)
+end
+
+local function dodgeNow(reason, big)
+    if not enabled() then return end
+    local _, _, root = parts()
+    if not root then return end
+    local now = os.clock()
+    if now - lastDodge < 0.07 then return end
+    lastDodge = now
+
+    local upMin = tonumber(S.upMin) or 18
+    local upMax = tonumber(S.upMax) or 32
+    local up = upMin + math.random() * math.max(upMax - upMin, 1)
+    local ang = math.random() * math.pi * 2
+    local rad = (big and 14 or 7) + math.random() * 8
+
+    dodge.untilT = now + (tonumber(S.hold) or 0.25) * (big and 1.6 or 1)
+    dodge.y = root.Position.Y + up
+    dodge.xz = Vector2.new(root.Position.X + math.cos(ang) * rad, root.Position.Z + math.sin(ang) * rad)
+    applyDodge(root)
+end
+am.Dodge = function(reason) dodgeNow(reason or "manual", true) end
+
+-- hasar alinca: 40-65 stud yana + 30 stud yukari kacis (orbit kuralini ezer)
+local function escape()
+    if S.antimelee == false then return end
+    local _, _, root = parts()
+    if not root then return end
+    local ang = math.random() * math.pi * 2
+    local dist = 40 + math.random() * 25
+    dodge.untilT = os.clock() + 0.7
+    dodge.escapeUntil = os.clock() + 0.7
+    dodge.y = root.Position.Y + 30
+    dodge.xz = Vector2.new(root.Position.X + math.cos(ang) * dist, root.Position.Z + math.sin(ang) * dist)
+    applyDodge(root)
+end
+am.escape = escape
+
+-- ---------------------------------------------------------------- threat scan
+local function nearEnemy(plr)
+    local _, _, myRoot = parts()
+    if not myRoot then return false end
+    local char = plr.Character
+    local other = char and char:FindFirstChild("HumanoidRootPart")
+    if not other then return false end
+    local reach = tonumber(S.reach) or 22
+    return (other.Position - myRoot.Position).Magnitude <= reach
+end
+
+local SWING_WORDS = { "slash", "swing", "stab", "attack", "punch", "melee", "hit", "knife", "blade", "cut" }
+
+local function isSwing(track)
+    local name = ""
+    pcall(function()
+        local anim = track.Animation
+        name = string.lower(tostring(anim and anim.Name or ""))
+    end)
+    if name == "" then return false end
+    for _, w in ipairs(SWING_WORDS) do
+        if string.find(name, w, 1, true) then return true end
+    end
+    return false
+end
+
+local function watchTool(tool, plr)
+    if not tool:IsA("Tool") then return end
+    local ok = pcall(function()
+        tool.Activated:Connect(function()
+            if nearEnemy(plr) then dodgeNow("tool:" .. tostring(tool.Name)) end
+        end)
+    end)
+    if not ok then return end
+end
+
+local function watchCharacter(plr, char)
+    for _, ch in ipairs(char:GetChildren()) do
+        if ch:IsA("Tool") then watchTool(ch, plr) end
+    end
+    char.ChildAdded:Connect(function(ch)
+        if ch:IsA("Tool") then watchTool(ch, plr) end
+    end)
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then
+        task.spawn(function()
+            local h = char:WaitForChild("Humanoid", 8)
+            if h then watchCharacter(plr, char) end
+        end)
+        return
+    end
+
+    hum.HealthChanged:Connect(function()
+        -- kombo yememek icin can dusunce aninda kacis
+        if enabled() and nearEnemy(plr) then dodgeNow("health", true) end
+    end)
+
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then
+        task.spawn(function()
+            local a = hum:WaitForChild("Animator", 8)
+            if a then
+                pcall(function()
+                    a.AnimationPlayed:Connect(function(track)
+                        if isSwing(track) and nearEnemy(plr) then dodgeNow("anim") end
+                    end)
+                end)
+            end
+        end)
+        return
+    end
+    pcall(function()
+        animator.AnimationPlayed:Connect(function(track)
+            if isSwing(track) and nearEnemy(plr) then dodgeNow("anim") end
+        end)
+    end)
+end
+
+local function hookPlayer(plr)
+    if plr == lp then return end
+    if plr.Character then watchCharacter(plr, plr.Character) end
+    plr.CharacterAdded:Connect(function(char) watchCharacter(plr, char) end)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
+Players.PlayerAdded:Connect(hookPlayer)
+
+-- ---------------------------------------------------------------- own health reaction
+do
+    local lastHealth = nil
+    local hum
+    local function bind()
+        local char = lp.Character
+        hum = char and char:FindFirstChildOfClass("Humanoid")
+    end
+    bind()
+    lp.CharacterAdded:Connect(function()
+        task.wait(0.4)
+        bind()
+        lastHealth = nil
+    end)
+    RunService.Heartbeat:Connect(function()
+        if not hum or hum.Parent == nil then bind() end
+        if not hum then return end
+        if lastHealth and hum.Health < lastHealth - 1 then
+            escape()
+        end
+        lastHealth = hum.Health
+    end)
+end
+
+-- ---------------------------------------------------------------- surekli hareket
+local nextJitter = 0
+RunService.Heartbeat:Connect(function()
+    if not enabled() then return end
+    local now = os.clock()
+    if now < nextJitter then return end
+    nextJitter = now + math.max(tonumber(S.jitter) or 0.18, 0.1)
+
+    local _, _, root = parts()
+    if not root then return end
+
+    -- yakinda rakip var mi?
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= lp and nearEnemy(plr) then
+            dodgeNow("near")
+            return
+        end
+    end
+end)
+
+-- motion kapaliyken kacis CFrame'ini biz yazariz
+RunService.RenderStepped:Connect(function()
+    if motionOn() then return end
+    local now = os.clock()
+    if now >= (dodge.untilT or 0) then return end
+    local _, _, root = parts()
+    if root and dodge.xz and dodge.y then applyDodge(root) end
+end)
+
+am.enabled = enabled
+am.dodge = function() dodgeNow("manual", true) end
+
+pcall(print, "[Nexus] anti melee loaded — Ragebot > ANTI · MELEE")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] antimelee engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: music =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS RAGE · MUSIC  ====================
+  Asset 18269037904 bir SES (music) asset'i. Emote olarak degil,
+  Sound olarak calar.
+    - Ragebot acikken calar (durdurmadan, loop)
+    - Ragebot kapaninca susar
+    - Her round (respawn) sonrasi tekrar baslar
+    - Ses yuklenemezse konsola sebep yazar
+]]
+
+local SoundService = game:GetService("SoundService")
+local RunService = game:GetService("RunService")
+local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
+
+local lp = Players.LocalPlayer
+local ASSET = "rbxassetid://87543314170911"
+
+local M = getgenv().NexusMusic
+if type(M) ~= "table" then M = {} end
+getgenv().NexusMusic = M
+
+local S = M.State
+if type(S) ~= "table" then S = {} end
+M.State = S
+if S.music == nil then S.music = true end
+if S.volume == nil then S.volume = 0.5 end
+
+-- ---------------------------------------------------------------- sound
+local folder = SoundService:FindFirstChild("NexusMusic")
+if not folder then
+    folder = Instance.new("Folder")
+    folder.Name = "NexusMusic"
+    folder.Parent = SoundService
+end
+
+local snd = folder:FindFirstChild("NexusRageMusic")
+if not snd then
+    snd = Instance.new("Sound")
+    snd.Name = "NexusRageMusic"
+    snd.Parent = folder
+end
+snd.SoundId = ASSET
+snd.Looped = false
+snd.Volume = tonumber(S.volume) or 0.35
+snd.PlayOnRemove = false
+snd.RollOffMaxDistance = 100000
+snd.RollOffMinDistance = 100000
+
+local warned = false
+local function preload()
+    pcall(function() ContentProvider:PreloadAsync({ snd }) end)
+end
+task.spawn(preload)
+
+snd.Loaded:Connect(function()
+    pcall(print, string.format("[Nexus] music loaded: %s  (%.1fs)", ASSET, snd.TimeLength))
+end)
+
+-- ---------------------------------------------------------------- gate
+local rageCache, rageCacheAt, printed = nil, 0, nil
+local function rageOn()
+    local now = os.clock()
+    if rageCache ~= nil and (now - rageCacheAt) < 0.2 then return rageCache end
+    rageCacheAt = now
+    local fn = getgenv().NexusRageEnabled
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if ok and type(v) == "boolean" then rageCache = v return v end
+    end
+    rageCache = true
+    return true
+end
+
+local function enabled()
+    if S.music == false then return false end
+    return rageOn()
+end
+M.enabled = enabled
+
+-- ---------------------------------------------------------------- play / stop
+local function play()
+    if not snd.Parent then snd.Parent = folder end
+    snd.Volume = tonumber(S.volume) or 0.35
+    snd.Looped = false
+    if snd.SoundId ~= ASSET then snd.SoundId = ASSET end
+    pcall(function() snd:Stop() end) -- tekrar binmesin
+    local ok, err = pcall(function() snd:Play() end)
+    if not ok then
+        pcall(warn, "[Nexus] music could not play: " .. tostring(err))
+        return
+    end
+    -- garanti: 3 sn sonra kesinlikle sus (asset kac sn olursa olsun)
+    task.delay(3, function() pcall(function() snd:Stop() end) end)
+end
+
+local function stop()
+    pcall(function() snd:Stop() end)
+end
+
+M.play = play
+M.stop = stop
+
+-- ---------------------------------------------------------------- loop
+local lastActive = nil
+RunService.Heartbeat:Connect(function()
+    local act = enabled()
+    if act == lastActive then return end
+    lastActive = act
+    if printed ~= act then
+        printed = act
+        pcall(print, "[Nexus] music " .. (act and "on (once)" or "off"))
+    end
+    -- SADECE BIR KEZ: ragebot acilinca bir kere calar, bitince tekrar baslamaz.
+    if act then play() else stop() end
+end)
+
+-- NOT: her round tekrar calma kaldirildi. Ses sadece BIR KEZ calar.
+
+task.spawn(function()
+    task.wait(2)
+    if enabled() then play() end
+end)
+
+pcall(print, "[Nexus] rage music loaded — Ragebot > RAGE · MUSIC")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] music engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: domain =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS DOMAIN EXPANSION  ====================
+  Rage modu ILK acildiginda, bir kez:
+    5 saniye boyunca ekranin ortasinda buyuk, kirmizi, surekli titreyen
+    "DOMAIN EXPANSION" yazisi + arkada 1 saniyelik gecikmeyle gelen golge
+    (afterimage) katmanlari.
+  Baska hicbir seye dokunmaz: menu, FOV, oyun UI'si degismez.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local lp = Players.LocalPlayer
+local DURATION = math.huge -- yazi ragebot kapanana kadar ekranda kalir
+local FADE_IN = 0.35
+local FADE_OUT = 0.8
+local SHADOW_LAG = 1.0  -- golgelerin geride kalma suresi (sn) — "1 saniye golge birakma"
+
+pcall(print, "[Nexus] domain expansion loaded")
+
+local D = getgenv().NexusDomain
+if type(D) ~= "table" then D = {} end
+getgenv().NexusDomain = D
+local S = D.State
+if type(S) ~= "table" then S = {} end
+D.State = S
+if S.domain == nil then S.domain = true end
+
+-- ---------------------------------------------------------------- gate
+local rageCache, rageCacheAt = nil, 0
+local function rageOn()
+    local now = os.clock()
+    if rageCache ~= nil and (now - rageCacheAt) < 0.2 then return rageCache end
+    rageCacheAt = now
+    local fn = getgenv().NexusRageEnabled
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if ok and type(v) == "boolean" then rageCache = v return v end
+    end
+    rageCache = true
+    return true
+end
+
+-- ---------------------------------------------------------------- ui
+local pg = lp:FindFirstChildOfClass("PlayerGui")
+if not pg then
+    task.spawn(function() pg = lp:WaitForChild("PlayerGui", 15) end)
+end
+
+local gui, root, main, shadows = nil, nil, nil, {}
+local shownAt, showing = nil, false
+
+local function ensureUi()
+    if gui and gui.Parent then return true end
+    pg = pg or lp:FindFirstChildOfClass("PlayerGui")
+    if not pg then return false end
+
+    gui = Instance.new("ScreenGui")
+    gui.Name = "NexusDomainExpansion"
+    gui.IgnoreGuiInset = true
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 9999
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.Parent = pg
+
+    root = Instance.new("Frame")
+    root.Name = "Root"
+    root.BackgroundTransparency = 1
+    root.Size = UDim2.fromScale(1, 1)
+    root.Position = UDim2.fromScale(0, 0)
+    root.Parent = gui
+
+    -- alt/ust kirmizi vurgu cizgileri (havalilik)
+    for i, y in ipairs({ 0.30, 0.70 }) do
+        local line = Instance.new("Frame")
+        line.Name = "Line" .. i
+        line.BackgroundColor3 = Color3.fromRGB(190, 0, 0)
+        line.BackgroundTransparency = 0.55
+        line.BorderSizePixel = 0
+        line.Size = UDim2.new(0.55, 0, 0, 2)
+        line.Position = UDim2.new(0.225, 0, y, 0)
+        line.ZIndex = 1
+        line.Parent = root
+        line:SetAttribute("Role", "line")
+    end
+
+    -- golge katmanlari (arkada)
+    shadows = {}
+    for i = 4, 1, -1 do
+        local sh = Instance.new("TextLabel")
+        sh.Name = "Shadow" .. i
+        sh.BackgroundTransparency = 1
+        sh.Size = UDim2.fromScale(0.9, 0.22)
+        sh.Position = UDim2.fromScale(0.05, 0.39)
+        sh.Font = Enum.Font.FredokaOne
+        sh.TextScaled = true
+        sh.Text = "DOMAIN EXPANSION"
+        sh.TextColor3 = Color3.fromRGB(120, 0, 0)
+        sh.TextTransparency = 1
+        sh.TextStrokeTransparency = 1
+        sh.ZIndex = 10 + (5 - i)
+        sh.Parent = root
+        shadows[i] = sh
+    end
+
+    -- ana yazi
+    main = Instance.new("TextLabel")
+    main.Name = "Main"
+    main.BackgroundTransparency = 1
+    main.Size = UDim2.fromScale(0.9, 0.22)
+    main.Position = UDim2.fromScale(0.05, 0.39)
+    main.Font = Enum.Font.FredokaOne
+    main.TextScaled = true
+    main.Text = "DOMAIN EXPANSION"
+    main.TextColor3 = Color3.fromRGB(255, 24, 24)
+    main.TextTransparency = 1
+    main.TextStrokeColor3 = Color3.fromRGB(70, 0, 0)
+    main.TextStrokeTransparency = 1
+    main.ZIndex = 20
+    main.Parent = root
+
+    -- olcu siniri: cok kucuk ekranlarda tasmasin
+    local constraint = Instance.new("UITextSizeConstraint")
+    constraint.MaxTextSize = 150
+    constraint.Parent = main
+
+    return true
+end
+
+local function destroyUi()
+    showing = false
+    if gui then pcall(function() gui:Destroy() end) end
+    gui, root, main, shadows = nil, nil, nil, {}
+end
+
+-- ---------------------------------------------------------------- show
+local function show()
+    if S.domain == false then return end
+    if showing then return end
+    if not ensureUi() then return end
+    showing = true
+    shownAt = os.clock()
+end
+D.show = show
+D.hide = destroyUi
+
+-- ---------------------------------------------------------------- animate
+RunService.RenderStepped:Connect(function()
+    if not showing or not main then return end
+
+    local now = os.clock()
+    local el = now - shownAt
+    local alpha = 1
+    if el < FADE_IN then alpha = el / FADE_IN end
+    -- sure siniri YOK: ragebot kapaninca heartbeat tarafi destroyUi() cagirir
+
+    -- titreme (surekli)
+    local sx = math.sin(now * 57) * 9 + (math.random() - 0.5) * 7
+    local sy = math.cos(now * 63) * 8 + (math.random() - 0.5) * 7
+    local rot = math.sin(now * 41) * 2.2
+
+    main.Position = UDim2.new(0.05, sx, 0.39, sy)
+    main.Rotation = rot
+    main.TextTransparency = 1 - alpha
+    main.TextStrokeTransparency = 1 - alpha
+    main.TextColor3 = Color3.fromRGB(255, math.floor(24 + 40 * math.abs(math.sin(now * 9))), math.floor(24 * alpha))
+
+    -- golge: 1 saniyelik gecikmeyle ayni titremeyi takip eder
+    for i = 1, 4 do
+        local sh = shadows[i]
+        if sh then
+            local lag = SHADOW_LAG * (i / 4)
+            local lt = now - lag
+            local sxs = math.sin(lt * 57) * 9 + (math.random() - 0.5) * 7
+            local sys = math.cos(lt * 63) * 8 + (math.random() - 0.5) * 7
+            local scale = 1 + i * 0.012
+            sh.Size = UDim2.fromScale(0.9 * scale, 0.22 * scale)
+            sh.Position = UDim2.new(0.05 - i * 0.002, sxs, 0.39 - i * 0.001, sys)
+            sh.Rotation = math.sin(lt * 41) * 2.2
+            local shAlpha = alpha * (0.55 - i * 0.1)
+            if shAlpha < 0 then shAlpha = 0 end
+            sh.TextTransparency = 1 - shAlpha
+            sh.TextColor3 = Color3.fromRGB(140, 0, 0)
+        end
+    end
+
+    -- cizgiler nabiz gibi
+    if root then
+        for _, child in ipairs(root:GetChildren()) do
+            if child:IsA("Frame") and child:GetAttribute("Role") == "line" then
+                child.BackgroundTransparency = 1 - (0.45 * alpha * (0.6 + 0.4 * math.abs(math.sin(now * 4))))
+            end
+        end
+    end
+end)
+
+-- ---------------------------------------------------------------- trigger
+local lastOn = nil
+RunService.Heartbeat:Connect(function()
+    local on = rageOn()
+    if lastOn == nil then
+        lastOn = on
+        return
+    end
+    if on then
+        if not showing then show() end   -- ragebot acikken ekranda kalir
+    else
+        if showing then destroyUi() end   -- ragebot kapaninca kalkar
+    end
+    lastOn = on
+end)
+
+-- script yuklendiginde ragebot zaten aciksa: 2 sn sonra bir kez goster
+task.spawn(function()
+    task.wait(2)
+    if S.domain ~= false and rageOn() and not showing then show() end
+end)
+
+pcall(print, "[Nexus] domain expansion ready — shows while rage mode is enabled")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] domain engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: ragemode =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS RAGE MODE (V1 / V2)  ====================
+  Menude buton YOK. Her sey Ragebot > "Mode" secimine bagli:
+    Mode V1 -> hicbir efekt calismaz (script normal hali)
+    Mode V2 -> RAGE MOTION + ANIMATIONS + ANTI MELEE + MUSIC + DOMAIN yazisi
+               hepsi otomatik acilir
+  Mode degeri host'un kendi dropdown'i tarafindan yaziliyor:
+    getgenv().NexusKUExtras.mode = "Mode V1" / "Mode V2"
+]]
+
+local RunService = game:GetService("RunService")
+
+pcall(print, "[Nexus] rage mode watcher loaded")
+
+-- ---------------------------------------------------------------- helpers
+local function stateOf(tblName)
+    local t = getgenv()[tblName]
+    if type(t) ~= "table" then t = {}; getgenv()[tblName] = t end
+    if type(t.State) ~= "table" then t.State = {} end
+    return t.State
+end
+
+local function extrasTable()
+    local g = getgenv()
+    if type(g.NexusKUExtras) ~= "table" then g.NexusKUExtras = {} end
+    return g.NexusKUExtras
+end
+
+local MOVET = stateOf("NexusRageMove")
+
+local function apply(name)
+    local on = (name ~= "V1")
+    stateOf("NexusRageMove").motion = on
+    stateOf("NexusKillFX").animations = on
+    stateOf("NexusAntiMelee").antimelee = on
+    stateOf("NexusMusic").music = on
+    stateOf("NexusDomain").domain = on
+    extrasTable().emoteOn = on
+    getgenv().NexusMode = name
+
+    MOVET = stateOf("NexusRageMove")
+    if name == "V3" then
+        -- MODE V3: isik hizinda, rakibin ICINE girip aninda oldurme
+        MOVET.standoff = 0
+        MOVET.meleeStandoff = 1
+        MOVET.meleeHeight = 1
+        MOVET.tpInterval = 0.004
+        MOVET.spinSpeed = 95
+        MOVET.bounceUp = 34
+        MOVET.bounceDown = -6
+    elseif name == "V2" then
+        MOVET.standoff = 12
+        MOVET.meleeStandoff = 24
+        MOVET.meleeHeight = 20
+        MOVET.tpInterval = 0.006
+        MOVET.spinSpeed = 62
+        MOVET.bounceUp = 48
+        MOVET.bounceDown = -11
+    else
+        MOVET.standoff = 12
+        MOVET.meleeStandoff = 24
+        MOVET.meleeHeight = 20
+        MOVET.tpInterval = 0.006
+        MOVET.spinSpeed = 62
+        MOVET.bounceUp = 48
+        MOVET.bounceDown = -11
+    end
+end
+
+local sticky = "V1"
+local lastRaw = nil
+
+local function parseMode(m)
+    if type(m) ~= "string" then return nil end
+    if #m == 0 then return nil end
+    local t = string.lower(m)
+    if string.find(t, "v3", 1, true) then return "V3" end
+    if string.find(t, "v2", 1, true) then return "V2" end
+    if string.find(t, "v1", 1, true) then return "V1" end
+    return nil
+end
+
+local function readMode()
+    local ex = extrasTable()
+
+    local v = parseMode(ex.mode)
+    if v ~= nil then sticky = v; return v end
+
+    local cm = nil
+    pcall(function() cm = C.bG().Data.Ragebot.Mode end)
+    if type(cm) ~= "string" then
+        local NP = getgenv().NexusPremium
+        if type(NP) == "table" and type(NP.C) == "table" then
+            pcall(function() cm = NP.C.bG().Data.Ragebot.Mode end)
+        end
+    end
+    local cv = parseMode(cm)
+    if cv ~= nil then
+        sticky = cv
+        ex.mode = "Mode " .. cv
+        return cv
+    end
+    return sticky
+end
+
+-- ---------------------------------------------------------------- loop
+-- Her 0.25 sn'de bir uygulanir: disaridan bir sey state'i sifirlarsa
+-- (config reload, menu yeniden kurulumu) V2 efektleri geri gelir.
+local lastMode = nil
+local nextCheck = 0
+RunService.Heartbeat:Connect(function()
+    local now = os.clock()
+    if now < nextCheck then return end
+    nextCheck = now + 0.25
+
+    local v2 = readMode()
+    do
+        local ex = extrasTable()
+        local raw = tostring(ex.mode) .. "|" .. tostring(v2)
+        if raw ~= lastRaw then
+            lastRaw = raw
+            pcall(print, "[Nexus] mode read: " .. raw)
+        end
+    end
+    apply(v2)                      -- idempotent: her seferinde ayni degerler yazilir
+    if v2 ~= lastV2 then
+        lastV2 = v2
+        pcall(print, "[Nexus] rage mode: " .. (v2 and "V2 — all effects ON" or "V1 — effects OFF"))
+    end
+end)
+
+pcall(print, "[Nexus] Mode V1 = normal, V2 = all effects, V3 = instant rush + rapid fire")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] ragemode engine error: " .. tostring(__nx_err)) end
+
+
+-- ===== NEXUS ENGINE: rapidfire =====
+local __nx_ok, __nx_err = pcall(function()
+--[[ ====================  NEXUS RAPID FIRE (Mode V3)  ====================
+  ASIL rapid fire host'un KENDI kodunda: Gun.StartShooting icinde
+  Info.ShootCooldown = 0 + GameplayUtility.GetSpread = 0 (Mode V3'te zorunlu).
+  Bu motor sadece:
+    - silah elde degilse kusanir (host hook'un devreye girmesi icin)
+    - melee silahlar icin dusuk hizda Activate yapar (onlarda cooldown hook'u yok)
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local lp = Players.LocalPlayer
+
+pcall(print, "[Nexus] rapid fire engine loaded")
+
+local R = getgenv().NexusRapidFire
+if type(R) ~= "table" then R = {} end
+getgenv().NexusRapidFire = R
+local S = R.State
+if type(S) ~= "table" then S = {} end
+R.State = S
+if S.enabled == nil then S.enabled = true end
+if S.interval == nil then S.interval = 0.05 end  -- tetikleme araligi (host hook zaten hizlandiriyor)
+if S.burst == nil then S.burst = 1 end           -- her aralikta kac Activate
+
+-- ---------------------------------------------------------------- gate
+local rageCache, rageCacheAt = nil, 0
+local function rageOn()
+    local now = os.clock()
+    if rageCache ~= nil and (now - rageCacheAt) < 0.2 then return rageCache end
+    rageCacheAt = now
+    local fn = getgenv().NexusRageEnabled
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if ok and type(v) == "boolean" then rageCache = v return v end
+    end
+    rageCache = true
+    return true
+end
+
+local function enabled()
+    if S.enabled == false then return false end
+    if tostring(getgenv().NexusMode or "") ~= "V3" then return false end
+    return rageOn()
+end
+
+-- ---------------------------------------------------------------- helpers
+local function parts()
+    local c = lp.Character
+    if not c then return end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    if h and h.Health > 0 then return c, h end
+end
+
+local function currentTool(char)
+    local t = char:FindFirstChildOfClass("Tool")
+    if t then return t end
+    -- bazen tool Character altinda olmaz, Backpack'ta durur
+    local bp = lp:FindFirstChildOfClass("Backpack")
+    if bp then
+        for _, v in ipairs(bp:GetChildren()) do
+            if v:IsA("Tool") then return v end
+        end
+    end
+end
+
+local lastFire = 0
+local fired = 0
+
+RunService.RenderStepped:Connect(function()
+    if not enabled() then return end
+
+    local now = os.clock()
+    local interval = tonumber(S.interval) or 0.015
+    if now - lastFire < interval then return end
+    lastFire = now
+
+    local char, hum = parts()
+    if not char or not hum then return end
+
+    local tool = currentTool(char)
+    if not tool then return end
+
+    if tool.Parent ~= char then
+        pcall(function() hum:EquipTool(tool) end)
+    end
+
+    local burst = math.max(tonumber(S.burst) or 3, 1)
+    for _ = 1, burst do
+        pcall(function() tool:Activate() end)
+    end
+    fired = fired + burst
+end)
+
+local lastV3 = false
+RunService.Heartbeat:Connect(function()
+    local v3 = enabled()
+    if v3 ~= lastV3 then
+        lastV3 = v3
+        pcall(print, "[Nexus] rapid fire " .. (v3 and "ON" or "OFF"))
+    end
+end)
+
+pcall(print, "[Nexus] rapid fire ready — Mode V3")
+
+end)
+if not __nx_ok then pcall(warn, "[Nexus] rapidfire engine error: " .. tostring(__nx_err)) end
 
 startupState.status, startupState.stage = 'ready', 'ready'
 startupResult.ready = true
