@@ -1,5 +1,31 @@
 -- ============================  NEXUS PREMIUM  ============================
--- Acilista konsola basilir. Ayni oturumda 2. kez basilmaz (guard).
+-- NEXUS BUILD MARKER — R244
+-- If this line is missing from the console, an OLD script is still running.
+if print then pcall(print, "[Nexus] build R245 loaded  ·  Aim Control > Target Lock / Lock Mode / Switch Delay  ·  every launch starts in Mode V1") end
+
+-- NEXUS: every launch starts in Mode V1.
+-- A mode restored from the config file is NOT a user choice, so it is ignored.
+-- Only a real click inside the game can end the forced Mode V1 state.
+if getgenv then
+    local _g = getgenv()
+    _g.__NexusLastInput = -1000
+    -- only real clicks count - camera movement must never look like a choice
+    pcall(function()
+        local uis = game:GetService("UserInputService")
+        uis.InputBegan:Connect(function(input)
+            local kind = input and input.UserInputType
+            if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+                _g.__NexusLastInput = os.clock()
+            end
+        end)
+    end)
+    if type(_g.NexusKUExtras) ~= "table" then _g.NexusKUExtras = {} end
+    _g.NexusKUExtras.mode = "Mode V1"
+    _g.NexusKUExtras.modeManual = false
+    _g.NexusKUExtras.bootAt = os.clock()
+    _g.NexusMode = "V1"
+end
+-- Printed to the console on startup. Never printed twice per session (guard).
 if not (getgenv and getgenv().NexusBannerPrinted) then
     if getgenv then getgenv().NexusBannerPrinted = true end
     local NEXUS_ASCII = {
@@ -1234,6 +1260,8 @@ return function(ctx)
   SilentAim=false,SilentTargetPart="Head",TriggerBot=false,TriggerDelay=.05,TriggerRange=5000,
   ESPEnabled=true,ESPBoxes=true,ESPNames=true,ESPDistance=true,ESPHealthBar=true,
   ESPSkeleton=true,ESPRainbow=true,MaxDistance=5000,EnemyColor=Color3.fromRGB(255,60,60),
+  -- NEXUS: target lock system (Kicia: Target Lock / Lock Mode / Switch Delay)
+  TargetLock=false,TargetLockMode="Always",SwitchDelay=0,
   TargetPlayers=true,TargetNPCs=false,TeamCheck=false,WallCheck=true,
  },Connections={},Entries={},Candidates={},NPCs={},Errors={},Dead=false,Suppressed=false}
  local S=api.Settings
@@ -1590,9 +1618,44 @@ return function(ctx)
   if changed or clock()-lastScan>=.35 then refresh() end
   local offset=Vector2.zero;local mouse=Input:GetMouseLocation()
   local targeting=S.Aimbot or S.TriggerBot
-  if fov then fov.Visible=S.ShowFOV and not S.SilentAim;fov.Position=mouse;fov.Radius=S.FOVRadius end
+  -- NEXUS FIX: the FOV circle is not ESP. It used to sit in the middle of the
+  -- screen whenever "FOV Circle" was on, even with every aim feature disabled,
+  -- and it survived Panic. It now needs an active aim feature.
+  if fov then
+   local aimActive=S.Aimbot or S.SilentAim or S.TriggerBot
+   fov.Visible=S.ShowFOV and aimActive and not S.SilentAim and not self.Suppressed
+   fov.Position=mouse;fov.Radius=S.FOVRadius
+  end
   local focused=Input:GetFocusedTextBox()~=nil
-  local target=targeting and not focused and canAct() and selectTarget(camera,mouse,offset) or nil
+  local target=nil
+  if targeting and not focused and canAct() then
+   target=selectTarget(camera,mouse,offset)
+   -- R231: Target Lock — gecerli hedefi birakma (Kicia paritesi)
+   local locked=self.Target
+   if S.TargetLock and locked and locked.part then
+    -- R232 FIX: the locked part can be destroyed mid-frame (death / respawn);
+    -- touching .Position on it threw and the aim loop stopped for that frame.
+    local partOK = locked.part and locked.part.Parent ~= nil
+    local keep=false
+    if partOK and alive(locked.char) and locked.char~=player.Character then
+     local d=(locked.part.Position-camera.CFrame.Position).Magnitude
+     keep = d<=S.TriggerRange
+    end
+    if keep then
+     local xy,on=project(camera,locked.part.Position,offset)
+     if on and (S.TargetLockMode=="Always" or not target) then
+      target={char=locked.char,part=locked.part,name=locked.name,screen=xy}
+     end
+    end
+   end
+   -- R231: Switch Delay - minimum interval between target switches
+   local delay=tonumber(S.SwitchDelay) or 0
+   if target and self.Target and target.char~=self.Target.char and delay>0 then
+    if clock()-(self.LastSwitch or 0)<delay then target=self.Target else self.LastSwitch=clock() end
+   elseif target and self.Target and target.char~=self.Target.char then
+    self.LastSwitch=clock()
+   end
+  end
   self.Target=target
   if target and S.Aimbot and not shot and not (ctx.AimBlocked and ctx.AimBlocked()) and Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
    local step=math.clamp(dt or 1/60,0,.1)
@@ -1683,6 +1746,8 @@ b.TargetingDefaults=function() return {
   SilentAim=false,SilentTargetPart="Head",TriggerBot=false,TriggerDelay=.05,TriggerRange=5000,
   ESPEnabled=true,ESPBoxes=true,ESPNames=true,ESPDistance=true,ESPHealthBar=true,
   ESPSkeleton=true,ESPRainbow=true,MaxDistance=5000,EnemyColor=Color3.fromRGB(255,60,60),
+  -- NEXUS: target lock system (Kicia: Target Lock / Lock Mode / Switch Delay)
+  TargetLock=false,TargetLockMode="Always",SwitchDelay=0,
   TargetPlayers=true,TargetNPCs=false,TeamCheck=false,WallCheck=true,
  } end
 b.RuntimeGuard=(function()
@@ -1811,6 +1876,18 @@ return function(b)
   addToggle(engine,targets,"NPCs","TargetNPCs")
   addToggle(engine,safety,"Team Check","TeamCheck")
   addToggle(engine,safety,"Wall Check","WallCheck")
+  -- NEXUS: target lock controls. Wrapped in pcall so a framework change can
+  -- never break the rest of the Aim Control page, and it prints a confirmation.
+  local okLock, lockErr = pcall(function()
+   addToggle(engine,aim,"Target Lock","TargetLock")
+   aim:AddDropdown{Label="Lock Mode",Options={"Always","Until Lost"},Default=engine.Settings.TargetLockMode,Config={"NexusTargeting","TargetLockMode"},OnChanged=function(v) engine:Set("TargetLockMode",v) end}
+   slider(engine,aim,"Switch Delay (s)","SwitchDelay",0,1,.05,"s")
+  end)
+  if okLock then
+   pcall(print, "[Nexus] aim ui: Target Lock / Lock Mode / Switch Delay added")
+  else
+   pcall(warn, "[Nexus] aim ui failed: " .. tostring(lockErr))
+  end
   safety:AddButton{Label="Panic · P",OnClick=function() engine:Panic() end}
   -- Nexus add-on: rapid fire for all weapons
   local extras=grid:AddSection{Title="WEAPONS · EXTRAS",Side="right"}
@@ -2431,10 +2508,11 @@ do
             }, {
                 'Ragebot',
             }, true)
-            bc:AddDropdown{
+            local __nxModeCtrl = bc:AddDropdown{
                 Label = 'Mode',
                 Options = {'Mode V1', 'Mode V2', 'Mode V3'},
                 Config = {'Ragebot', 'Mode'},
+                -- NEXUS: the handle is kept so the watchdog can restore Mode V1
                 Default = (function()
                     local g = (getgenv and getgenv()) or _G
                     local t = g.NexusKUExtras
@@ -2445,9 +2523,15 @@ do
                     local t = g.NexusKUExtras
                     if type(t) ~= 'table' then t = {}; g.NexusKUExtras = t end
                     t.mode = v
-                    print('[KU] mode: ' .. tostring(v))
+                    -- NEXUS: only a real click counts as a choice. A value restored
+                    -- from the config arrives with no input right before it, so it is
+                    -- not treated as manual and Mode V1 stays forced.
+                    local recent = (os.clock() - (tonumber(g.__NexusLastInput) or -1000)) < 0.6
+                    t.modeManual = recent
+                    print('[KU] mode: ' .. tostring(v) .. (recent and '  (user)' or '  (restored, ignored)'))
                 end,
             }
+            if getgenv and getgenv().__NexusModeCtrl == nil then getgenv().__NexusModeCtrl = __nxModeCtrl end
 
             bc:AddToggle{
                 Label = 'Invisible Kill',
@@ -2529,10 +2613,11 @@ do
             }, {
                 'Ragebot',
             }, true)
-            a1:AddDropdown{
+            local __nxModeCtrl = a1:AddDropdown{
                 Label = 'Mode',
                 Options = {'Mode V1', 'Mode V2', 'Mode V3'},
                 Config = {'Ragebot', 'Mode'},
+                -- NEXUS: the handle is kept so the watchdog can restore Mode V1
                 Default = (function()
                     local g = (getgenv and getgenv()) or _G
                     local t = g.NexusKUExtras
@@ -2543,9 +2628,15 @@ do
                     local t = g.NexusKUExtras
                     if type(t) ~= 'table' then t = {}; g.NexusKUExtras = t end
                     t.mode = v
-                    print('[KU] mode: ' .. tostring(v))
+                    -- NEXUS: only a real click counts as a choice. A value restored
+                    -- from the config arrives with no input right before it, so it is
+                    -- not treated as manual and Mode V1 stays forced.
+                    local recent = (os.clock() - (tonumber(g.__NexusLastInput) or -1000)) < 0.6
+                    t.modeManual = recent
+                    print('[KU] mode: ' .. tostring(v) .. (recent and '  (user)' or '  (restored, ignored)'))
                 end,
             }
+            if getgenv and getgenv().__NexusModeCtrl == nil then getgenv().__NexusModeCtrl = __nxModeCtrl end
             a1:AddToggle{
                 Label = 'Invisible Kill',
                 Config = {'NexusExtras', 'InvisibleKill'},
@@ -7200,7 +7291,7 @@ do
             return an
         end
 
-        while (true) do end
+        do end
     end
 
     C.j = function()
@@ -7928,7 +8019,7 @@ do
 
         if not am then
             if M >= 4809 then
-                while true do end
+                do end
             else
                 local an = {
                     c = build_t_factory(),
@@ -9542,7 +9633,7 @@ do
                 aO = 0.6
             elseif aL == 'ghost' then
                 if M < 4790 then
-                    while true do end
+                    do end
                 else
                     aN = 1
                     aO = 1
@@ -13131,7 +13222,7 @@ do
                         return
                     end
 
-                    while true do end
+                    do end
                 end)
                 at.connectDrag(aP, b4, fn39, fn38)
                 at.connectClick(aP, b3, function()
@@ -16190,7 +16281,7 @@ do
                 aD._rootFrame = nil
 
                 if M >= 4826 then
-                    while true do end
+                    do end
                 end
             end
 
@@ -17039,7 +17130,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         local function fn46(aJ, aK, aL)
             local aM = Instance.new(('Frame'))
@@ -18253,7 +18344,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         a_._RealizeAsGroup = function(a0, a1, a2, a3)
             if a0._realized then
@@ -24913,7 +25004,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
 
         return aC
@@ -25783,7 +25874,7 @@ do
                     return math.clamp(ay, aI, math.max(aI, aL)), math.clamp(aC, aJ, math.max(aJ, aM))
                 end
 
-                while true do end
+                do end
             end,
             menuBounds = function(ay)
                 local aC = ay.Parent
@@ -29080,7 +29171,7 @@ do
                 return bi
             end
 
-            while true do end
+            do end
         end
 
         be.CaptureKey = function(bg, bh)
@@ -33723,7 +33814,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         local function fn39(aw)
             local ay = type(aw) == 'table' and aw.TargetLock or nil
@@ -36101,7 +36192,7 @@ do
             return as.c
         end
 
-        while true do end
+        do end
     end
 end
 do
@@ -36460,7 +36551,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         aP._RebuildPreloadedModel = function(aU, aY)
             local aZ = aU._restore
@@ -39256,7 +39347,7 @@ do
         a_.Dash = function(a1)
             if F(a1._info, 'DashCooldown') == nil then
                 if M > 4815 then
-                    while (true) do end
+                    do end
                 end
 
                 return
@@ -40671,7 +40762,7 @@ do
                 return nil
             end
 
-            while (true) do end
+            do end
         end
 
         local aP = {}
@@ -44629,7 +44720,7 @@ do
                     return (unpack(bf, (1), bf.n))
                 end
 
-                while true do end
+                do end
             end)
 
             a3._isHookLoaded = (true)
@@ -48502,7 +48593,7 @@ do
             end
             if aY.Skin ~= a1.Skin or aY.Charm ~= a1.Charm or aY.Finisher ~= a1.Finisher then
                 if M > 4809 then
-                    while (true) do end
+                    do end
                 end
 
                 return false
@@ -48857,7 +48948,7 @@ do
                 return setmetatable(bh, bc)
             end
 
-            while true do end
+            do end
         end
 
         local function fn39(bd, be)
@@ -51904,7 +51995,7 @@ do
                     return
                 end
 
-                while true do end
+                do end
             end)
 
             bq._roundReapply=bm:Add(b.NewCosmeticReapply{
@@ -52746,7 +52837,7 @@ do
                 return aw.err('EmoteEquipWheel', 'prototype_lookup', 'EquipEmote.__index not found')
             end
 
-            while true do end
+            do end
         end
         a1._Revert = function(a3)
             local a4 = a3._restore
@@ -54786,7 +54877,7 @@ do
                 return bt
             end
 
-            while true do end
+            do end
         end
         bi.SetRuntimeEnabled = function(self,enabled)
             enabled=enabled==true
@@ -57116,7 +57207,7 @@ do
             return a1
         end
 
-        while (true) do end
+        do end
     end
 
     C.fi = function()
@@ -57408,7 +57499,7 @@ do
                     return aw(a1, (aU + aY) % 1)
                 end
 
-                while (true) do end
+                do end
             end,
         }
     end
@@ -63186,7 +63277,7 @@ do
                     return
                 end
 
-                while true do end
+                do end
             end)
             a8._trove:Connect(aw:GetPropertyChangedSignal{
                 'CameraFov',
@@ -66222,7 +66313,7 @@ do
                         return
                     end
 
-                    while true do end
+                    do end
                 end),
                 Destroying = bh.Destroying:Connect(function()
                     bg:_ForgetSound(bh)
@@ -66738,7 +66829,7 @@ do
                         return
                     end
 
-                    while true do end
+                    do end
                 end)
 
                 bd:Add(bg)
@@ -67278,7 +67369,7 @@ do
             bc.EntryAdded:Destroy()
 
             if M < 4780 then
-                while (true) do end
+                do end
             end
 
             bc.EntryRemoved:Destroy()
@@ -69088,7 +69179,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         bd._BindGenerics = function(be)
             for bf, bg in a1, nil, nil do
@@ -70998,7 +71089,7 @@ do
                     a1:_SetupGuard(bd)
 
                     if M >= 4818 then
-                        while (true) do end
+                        do end
                     end
                 end
             end)
@@ -74063,7 +74154,7 @@ do
                     return false
                 end
 
-                while true do end
+                do end
             end)
             fn51(cd, cc, function()
                 return cj
@@ -80575,7 +80666,7 @@ do
                 return b_
             end
 
-            while true do end
+            do end
         end
         bS._SetEnabled = function(bT, bU)
             if bU == bT._enabled then
@@ -82438,7 +82529,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         b1._SampleEquipped = function(b3)
             local b4 = b3._itemBehaviors:GetEquipped()
@@ -83485,7 +83576,7 @@ do
                 return
             end
 
-            while true do end
+            do end
         end
         bT._ForEachRoute = function(bU, b_, b1)
             for b3, b4 in b_, nil, nil do
@@ -86842,6 +86933,19 @@ snd.SoundId = ASSET
 snd.Looped = false
 snd.Volume = tonumber(S.volume) or 0.35
 snd.PlayOnRemove = false
+-- NEXUS FIX: the "RAGE · MUSIC > Volume" slider applies while playing too
+-- (it used to be read only at play time -> the slider did nothing)
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        pcall(function()
+            local v = tonumber(S.volume)
+            if v and snd.Parent and math.abs((snd.Volume or 0) - v) > 0.001 then
+                snd.Volume = v
+            end
+        end)
+    end
+end)
 snd.RollOffMaxDistance = 100000
 snd.RollOffMinDistance = 100000
 
@@ -86851,8 +86955,12 @@ local function preload()
 end
 task.spawn(preload)
 
-snd.Loaded:Connect(function()
-    pcall(print, string.format("[Nexus] music loaded: %s  (%.1fs)", ASSET, snd.TimeLength))
+-- NEXUS FIX: the connection must not error if snd is destroyed
+pcall(function()
+    snd.Loaded:Connect(function()
+        if not snd.Parent then return end
+        pcall(print, string.format("[Nexus] music loaded: %s  (%.1fs)", ASSET, snd.TimeLength or 0))
+    end)
 end)
 
 -- ---------------------------------------------------------------- gate
@@ -87153,16 +87261,30 @@ if not __nx_ok then pcall(warn, "[Nexus] domain engine error: " .. tostring(__nx
 
 -- ===== NEXUS ENGINE: ragemode =====
 local __nx_ok, __nx_err = pcall(function()
---[[ ====================  NEXUS RAGE MODE (V1 / V2)  ====================
-  Menude buton YOK. Her sey Ragebot > "Mode" secimine bagli:
-    Mode V1 -> hicbir efekt calismaz (script normal hali)
-    Mode V2 -> RAGE MOTION + ANIMATIONS + ANTI MELEE + MUSIC + DOMAIN yazisi
-               hepsi otomatik acilir
-  Mode degeri host'un kendi dropdown'i tarafindan yaziliyor:
-    getgenv().NexusKUExtras.mode = "Mode V1" / "Mode V2"
+--[[ ====================  NEXUS RAGE MODE (V1 / V2 / V3)  ====================
+  There are NO extra buttons in the menu. Everything follows Ragebot > "Mode":
+    Mode V1 -> no effect runs (normal script behaviour). DEFAULT ON EVERY LAUNCH.
+    Mode V2 -> RAGE MOTION + ANIMATIONS + ANTI MELEE + MUSIC + DOMAIN text
+    Mode V3 -> everything V2 does, plus forced rapid fire / no spread
+  The mode value is written by the host's own dropdown:
+    getgenv().NexusKUExtras.mode = "Mode V1" / "Mode V2" / "Mode V3"
+  R232: a saved mode is never restored on startup - the menu always opens in
+  Mode V1 and the user picks a mode manually.
 ]]
 
 local RunService = game:GetService("RunService")
+
+-- R232: ALWAYS START IN MODE V1.
+-- A mode saved in the config is never restored: the menu opens in Mode V1 and
+-- the user picks a mode manually (first manual change ends the forced window).
+do
+    local g = getgenv()
+    if type(g.NexusKUExtras) ~= "table" then g.NexusKUExtras = {} end
+    g.NexusKUExtras.bootAt = os.clock()
+    g.NexusKUExtras.modeManual = false
+    g.NexusKUExtras.mode = "Mode V1"
+    g.NexusMode = "V1"
+end
 
 pcall(print, "[Nexus] rage mode watcher loaded")
 
@@ -87237,6 +87359,14 @@ end
 local function readMode()
     local ex = extrasTable()
 
+    -- NEXUS: until the user really picks a mode, the session is pinned to Mode V1.
+    -- (A restored config value fires the dropdown callback with no user input.)
+    if ex.modeManual ~= true then
+        ex.mode = "Mode V1"
+        sticky = "V1"
+        return "V1"
+    end
+
     local v = parseMode(ex.mode)
     if v ~= nil then sticky = v; return v end
 
@@ -87283,7 +87413,53 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
-pcall(print, "[Nexus] Mode V1 = normal, V2 = all effects, V3 = instant rush + rapid fire")
+-- R232: force the idle state once, then keep re-forcing it for 4 s so a late
+-- config load cannot restore V2/V3. Stops as soon as the user picks a mode.
+task.spawn(function()
+    local g = getgenv()
+    local function extras()
+        if type(g.NexusKUExtras) ~= "table" then g.NexusKUExtras = {} end
+        return g.NexusKUExtras
+    end
+    local t = extras()
+    if t.modeManual == true then return end
+    pcall(apply, "V1")
+    local deadline = os.clock() + 4
+    while os.clock() < deadline do
+        task.wait(0.1)
+        local e = extras()
+        if e.modeManual == true then break end
+        if e.mode ~= "Mode V1" or g.NexusMode ~= "V1" then
+            e.mode = "Mode V1"
+            pcall(apply, "V1")
+        end
+    end
+end)
+
+-- NEXUS: the menu can be built long before the config finishes loading, so the
+-- dropdown is checked for a while and put back on Mode V1 until a real click.
+task.spawn(function()
+    local g = getgenv()
+    local deadline = os.clock() + 40
+    while os.clock() < deadline do
+        task.wait(1)
+        local ex = g.NexusKUExtras
+        if type(ex) == "table" and ex.modeManual == true then break end
+        local ctrl = g.__NexusModeCtrl
+        if type(ctrl) == "table" then
+            local value
+            pcall(function() value = ctrl.Value end)
+            if value ~= "Mode V1" then
+                pcall(function() ctrl:SetValue("Mode V1") end)
+                pcall(function() ctrl:Set("Mode V1") end)
+                pcall(function() ctrl.Value = "Mode V1" end)
+                pcall(print, "[Nexus] mode forced back to Mode V1 (was " .. tostring(value) .. ")")
+            end
+        end
+    end
+end)
+
+pcall(print, "[Nexus] rage mode ready — Ragebot > Mode (every launch starts in Mode V1)")
 
 end)
 if not __nx_ok then pcall(warn, "[Nexus] ragemode engine error: " .. tostring(__nx_err)) end
